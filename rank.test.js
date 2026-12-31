@@ -43,3 +43,20 @@ test("skip offers a different album and stays in range", () => {
   assert.deepStrictEqual([...seen].sort(), [0, 1, 2]);
   assert.ok(R.done(R.skip(R.start(1))));
 });
+
+const ids = (lists) => Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v.map((a) => a.id)]));
+const lists = () => ({ loved: [{ id: 1 }, { id: 2 }], fine: [{ id: 3 }], nope: [{ id: 4 }] });
+
+test("dragging reorders within a group", () => {
+  assert.deepStrictEqual(ids(R.move(lists(), 2, 0)), { loved: [2, 1], fine: [3], nope: [4] });
+});
+
+test("dragging into another group takes that group", () => {
+  assert.deepStrictEqual(ids(R.move(lists(), 4, 0)), { loved: [4, 1, 2], fine: [3], nope: [] });
+  assert.deepStrictEqual(ids(R.move(lists(), 1, 3)), { loved: [2], fine: [3], nope: [4, 1] });
+});
+
+test("an album dropped on the edge of its group stays in it", () => {
+  assert.deepStrictEqual(ids(R.move(lists(), 3, 2)), ids(lists()));
+  assert.deepStrictEqual(ids(R.move(lists(), 2, 1)), ids(lists()));
+});

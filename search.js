@@ -190,7 +190,7 @@
     (await getJson("lookup", { id: albumId, entity: "song", limit: 200 }))
       .filter((r) => r.wrapperType === "track")
       .sort((a, b) => a.discNumber - b.discNumber || a.trackNumber - b.trackNumber)
-      .map((r) => r.trackName);
+      .map((r) => ({ name: r.trackName, ms: r.trackTimeMillis || 0 }));
 
   // Some of Apple's copies of an album come with no songs, so borrow them from
   // another copy: explicit first.
@@ -213,7 +213,23 @@
   const isSoundscape = (a) =>
     /(rain|thunder|ocean|brown|white|pink) ?(sounds?|noise)|for (deep )?sleep|baby lullab/i.test(a.title);
 
-  const api = { isSoundscape, search, moreBy, discography, newReleases, details, tracks, words, sources, key };
+  // "14 songs · 49 min". The time is left off if Apple is missing any of it.
+  function runtime(list) {
+    if (!list.length) return "";
+    const count = `${list.length} ${list.length === 1 ? "song" : "songs"}`;
+    if (list.some((t) => !t.ms)) return count;
+    const minutes = Math.round(list.reduce((sum, t) => sum + t.ms, 0) / 60000);
+    const time = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} hr ${minutes % 60} min`;
+    return `${count} · ${time}`;
+  }
+
+  // A single song's length, as "3:05".
+  const clock = (ms) => {
+    const seconds = Math.round(ms / 1000);
+    return ms ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "";
+  };
+
+  const api = { clock, runtime, isSoundscape, search, moreBy, discography, newReleases, details, tracks, words, sources, key };
   if (typeof module !== "undefined") module.exports = api;
   else root.Search = api;
 })(this);

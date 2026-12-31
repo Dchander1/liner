@@ -30,6 +30,21 @@
     return Math.round((hi - ((hi - lo) * index) / size) * 10) / 10;
   }
 
+  // Drags an album to position `to` of the whole ranking, best first. It keeps
+  // its tier if that fits between its new neighbors, and otherwise takes theirs.
+  function move(lists, id, to) {
+    const names = Object.keys(TIERS);
+    const flat = names.flatMap((tier) => lists[tier].map((album) => ({ tier, album })));
+    const from = flat.findIndex((x) => x.album.id === id);
+    if (from < 0) return lists;
+    const [item] = flat.splice(from, 1);
+    const above = flat[to - 1] ? names.indexOf(flat[to - 1].tier) : 0;
+    const below = flat[to] ? names.indexOf(flat[to].tier) : names.length - 1;
+    item.tier = names[Math.min(below, Math.max(above, names.indexOf(item.tier)))];
+    flat.splice(to, 0, item);
+    return Object.fromEntries(names.map((t) => [t, flat.filter((x) => x.tier === t).map((x) => x.album)]));
+  }
+
   // Weeks in a row (Monday to Sunday) with a listen. This week may still be empty.
   function weekStreak(dates, today) {
     const week = (iso) => Math.floor((Date.parse(iso) / 864e5 + 3) / 7); // 1 Jan 1970 was a Thursday
@@ -41,7 +56,7 @@
     return n;
   }
 
-  const api = { TIERS, start, done, mid, skip, answer, score, weekStreak };
+  const api = { TIERS, start, done, mid, skip, answer, score, move, weekStreak };
   if (typeof module !== "undefined") module.exports = api;
   else root.Rank = api;
 })(this);

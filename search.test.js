@@ -75,7 +75,7 @@ test("borrows the track list from another copy when one has none", async () => {
   };
   const names = await Search.tracks(41);
   global.fetch = apple;
-  assert.deepStrictEqual(names, ["N95"]);
+  assert.deepStrictEqual(names.map((t) => t.name), ["N95"]);
 });
 
 test("spots sleep and noise loops without catching real albums", () => {
@@ -83,4 +83,14 @@ test("spots sleep and noise loops without catching real albums", () => {
     assert.ok(Search.isSoundscape({ title }), title);
   for (const title of ["Sleep Well Beast", "Purple Rain", "White Pony", "Pink Friday"])
     assert.ok(!Search.isSoundscape({ title }), title);
+});
+
+test("adds up how long an album is", () => {
+  assert.strictEqual(Search.clock(185000), "3:05");
+  assert.strictEqual(Search.clock(0), "");
+  const song = (ms) => ({ ms });
+  assert.strictEqual(Search.runtime([song(180000), song(210000)]), "2 songs · 7 min");
+  assert.strictEqual(Search.runtime([song(3600000), song(1080000)]), "2 songs · 1 hr 18 min");
+  assert.strictEqual(Search.runtime([song(180000), song(0)]), "2 songs");
+  assert.strictEqual(Search.runtime([]), "");
 });

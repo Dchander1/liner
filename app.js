@@ -317,11 +317,86 @@ function renderRanked() {
   if (sort === "recent") list.sort((a, b) => when(b).localeCompare(when(a)));
   if (sort === "artist") list.sort((a, b) => a.artist.localeCompare(b.artist) || a.rank - b.rank);
   if (!list.length) view.append(note("Nothing matches both filters."));
-  view.append(...list.map((a) => row(a, {
+  const rows = list.map((a) => row(a, {
     title: `${a.rank}. ${a.title}`,
     sub: [a.artist, a.genre, when(a) && niceDate(when(a))].filter(Boolean).join(" · "),
     extra: badge(a),
-  })));
+  }));
+  // Dragging only makes sense on the full list in score order.
+  if (sort !== "score" || filter.genre || filter.decade || list.length < 2) return view.append(...rows);
+  view.append(note("Press and hold an album to move it."), el("div", { className: "sortable" }, ...rows));
+  draggable(rows, (from, to) => {
+    Object.assign(state, Rank.move(state, list[from].id, to));
+    save();
+    render();
+  });
+}
+
+// Press and hold a row, then drag it. The others step aside as you go.
+function draggable(rows, drop) {
+  rows.forEach((node, from) => {
+    let timer, held, start, pointer, frame, to, moved;
+    const offset = () => pointer.y + window.scrollY - start.pageY;
+
+    const place = () => {
+      const height = node.offsetHeight;
+      const center = node.offsetTop + height / 2 + offset();
+      to = rows.filter((other) => other !== node && other.offsetTop + other.offsetHeight / 2 < center).length;
+      node.style.transform = `translateY(${offset()}px)`;
+      rows.forEach((other, i) => {
+        if (other === node) return;
+        const shift = i > from && i <= to ? -height : i < from && i >= to ? height : 0;
+        other.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+    // Near the top or bottom of the screen, the page scrolls along.
+    const follow = () => {
+      if (!held || !node.isConnected) return;
+      const step = pointer.y < 90 ? -8 : pointer.y > window.innerHeight - 150 ? 8 : 0;
+      if (step) { window.scrollBy(0, step); place(); }
+      frame = requestAnimationFrame(follow);
+    };
+    const end = (commit) => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      if (!held) return;
+      held = false;
+      node.classList.remove("held");
+      node.parentElement?.classList.remove("sorting");
+      rows.forEach((other) => (other.style.transform = ""));
+      if (commit && to !== from) drop(from, to);
+    };
+
+    node.onpointerdown = (event) => {
+      if (event.button) return;
+      moved = false;
+      pointer = { x: event.clientX, y: event.clientY };
+      start = { ...pointer, pageY: event.clientY + window.scrollY };
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        held = moved = true;
+        to = from;
+        node.setPointerCapture?.(event.pointerId);
+        node.classList.add("held");
+        node.parentElement.classList.add("sorting");
+        navigator.vibrate?.(10);
+        follow();
+      }, 350);
+    };
+    node.onpointermove = (event) => {
+      if (!pointer) return;
+      pointer = { x: event.clientX, y: event.clientY };
+      if (held) place();
+      else if (Math.hypot(pointer.x - start.x, pointer.y - start.y) > 8) clearTimeout(timer); // a scroll
+    };
+    node.onpointerup = () => end(true);
+    node.onpointercancel = () => end(false);
+    node.oncontextmenu = (event) => event.preventDefault();
+    // Stops the page scrolling under a held row.
+    node.addEventListener("touchmove", (event) => { if (held) event.preventDefault(); }, { passive: false });
+    // Letting go after a hold shouldn't also open the album.
+    node.addEventListener("click", (event) => { if (moved) { event.stopPropagation(); event.preventDefault(); } }, true);
+  });
 }
 
 function renderWant() {
@@ -666,15 +741,17 @@ function reveal(id) {
 }
 
 // Fills a box with the album's tracks, each with a star.
-function trackStars(albumId, box, faves, changed) {
-  Search.tracks(albumId).then((names) => {
-    box.replaceChildren(...names.map((name, i) => {
+function trackStars(albumId, box, faves, changed, loaded) {
+  Search.tracks(albumId).then((songs) => {
+    loaded?.(songs);
+    box.replaceChildren(...songs.map(({ name, ms }, i) => {
       const mark = el("span", { className: "star" });
       const star = tappable("track", () => {
         faves.has(name) ? faves.delete(name) : faves.add(name);
         changed();
         paint();
-      }, el("span", { className: "no", textContent: i + 1 }), el("span", { className: "name", textContent: name }), mark);
+      }, el("span", { className: "no", textContent: i + 1 }), el("span", { className: "name", textContent: name }),
+        el("span", { className: "time", textContent: Search.clock(ms) }), mark);
       const paint = () => {
         mark.textContent = faves.has(name) ? "★" : "☆";
         star.setAttribute("aria-pressed", faves.has(name));
@@ -739,7 +816,11 @@ function albumPage(album, back = closeSheet) {
 
   const trackList = el("div", { className: "tracks" }, note("Loading tracks…"));
   const faves = new Set(a.faves);
-  trackStars(a.id, trackList, faves, () => keep(a, { faves: [...faves] }));
+  const facts = [a.year, a.genre];
+  const meta = el("p", { className: "meta" });
+  const describe = (length) => (meta.textContent = [...facts, length].filter(Boolean).join(" · "));
+  describe();
+  trackStars(a.id, trackList, faves, () => keep(a, { faves: [...faves] }), (songs) => describe(Search.runtime(songs)));
 
   const place = ranked().findIndex((x) => x.id === a.id) + 1;
   const queued = state.queue.some((q) => q.id === a.id);
@@ -751,7 +832,7 @@ function albumPage(album, back = closeSheet) {
       cover(a, 600),
       el("h2", { textContent: a.title }),
       btn(`${a.artist} ›`, () => artistSheet(a, () => albumPage(a, back)), { className: "by" }),
-      el("p", { className: "meta", textContent: [a.year, a.genre].filter(Boolean).join(" · ") })),
+      meta),
     el("div", { className: "pills" },
       btn(mine ? "Re-rank" : "Rank", () => rate(a), { className: "primary" }),
       !mine && btn(queued ? "✓ Saved" : "Want to Listen", () => {
