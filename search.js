@@ -186,11 +186,28 @@
   const details = async (albumIds) =>
     albumsOnly(await getJson("lookup", { id: albumIds.slice(0, 150).join(",") })).map(toAlbum);
 
-  const tracks = async (albumId) =>
+  const songs = async (albumId) =>
     (await getJson("lookup", { id: albumId, entity: "song", limit: 200 }))
       .filter((r) => r.wrapperType === "track")
       .sort((a, b) => a.discNumber - b.discNumber || a.trackNumber - b.trackNumber)
       .map((r) => r.trackName);
+
+  // Some of Apple's copies of an album come with no songs, so borrow them from
+  // another copy: explicit first.
+  async function tracks(albumId) {
+    const names = await songs(albumId);
+    if (names.length) return names;
+    const [own] = albumsOnly(await getJson("lookup", { id: albumId }));
+    if (!own) return names;
+    const twins = (await lookupAlbums([own.artistId]))
+      .filter((r) => r.collectionId !== own.collectionId && key(toAlbum(r)) === key(toAlbum(own)))
+      .sort((a, b) => explicit(b) - explicit(a));
+    for (const twin of twins) {
+      const found = await songs(twin.collectionId);
+      if (found.length) return found;
+    }
+    return names;
+  }
 
   const api = { search, moreBy, discography, newReleases, details, tracks, words, sources, key };
   if (typeof module !== "undefined") module.exports = api;

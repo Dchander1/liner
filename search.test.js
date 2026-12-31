@@ -62,3 +62,18 @@ test("shows the explicit copy, even when search only returns the clean one", asy
   global.fetch = apple;
   assert.deepStrictEqual(r.albums.map((a) => a.id), [31]);
 });
+
+test("borrows the track list from another copy when one has none", async () => {
+  const apple = global.fetch;
+  const copy = (id) => ({ ...album(id, "Morale", "Kendrick"), artistId: 7 });
+  global.fetch = async (url) => {
+    const q = new URL(url).searchParams;
+    let results = [copy(Number(q.get("id")))];
+    if (q.get("entity") === "album") results = [copy(41), copy(42)];
+    if (q.get("entity") === "song") results = q.get("id") === "42" ? [{ wrapperType: "track", trackName: "N95" }] : [];
+    return { ok: true, json: async () => ({ results }) };
+  };
+  const names = await Search.tracks(41);
+  global.fetch = apple;
+  assert.deepStrictEqual(names, ["N95"]);
+});
