@@ -223,3 +223,10 @@ dialog:focus { outline: none; }
 .sync strong, .sync .sub { white-space: normal; }
 .sync > button { margin-top: 10px; }
 .sync .code { margin-top: 10px; font: 600 14px/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+
+/* The page behind fades out and back as a sheet comes and goes. */
+dialog[open]::backdrop { animation: fade .3s ease both; }
+dialog.leaving::backdrop { animation: fade-out .22s ease both; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { dialog::backdrop { animation: none !important; } }

@@ -130,6 +130,7 @@ function go(next, list) {
   artistPage = null;
   window.scrollTo(0, 0);
   render();
+  enter(view, { opacity: 0, transform: "translateY(8px)" }, 220);
 }
 
 function render() {
@@ -167,7 +168,7 @@ const shelf = (title, albums) => albums.length > 0 && el("section", {},
 
 function listPage(title, albums) {
   const draw = () => openSheet("page",
-    btn("‹ Back", () => sheet.close(), { className: "quiet back" }),
+    btn("‹ Back", () => closeSheet(), { className: "quiet back" }),
     el("h2", { textContent: title }),
     ...albums.map((a) => row(a, { extra: searchActions(a, draw) })));
   draw();
@@ -398,15 +399,55 @@ function drawSearch(out) {
 
 /* Ranking */
 
+// Motion: new pages slide in from the side, Back reverses it, the rating card drops in.
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const enter = (node, from, ms = 300) => {
+  if (!still()) node.animate?.([from, { transform: "none", opacity: 1 }], { duration: ms, easing: "cubic-bezier(.22,.8,.24,1)" });
+};
+const offstage = (kind) => (kind === "page" ? { transform: "translateX(100%)" } : { transform: "translateY(-32px)", opacity: 0 });
+
+let goingBack = false;
+let leaving = null; // the close that is still sliding away
+
 function openSheet(kind, ...children) {
+  if (leaving) {
+    clearTimeout(leaving.timer);
+    leaving.motion.cancel();
+    leaving = null;
+    sheet.classList.remove("leaving");
+  }
+  const was = sheet.open ? sheet.dataset.screen : "";
   sheet.className = kind; // "page" or "ranking"
   sheet.replaceChildren(...children.filter(Boolean));
+  sheet.dataset.screen = `${kind}|${sheet.querySelector("h2")?.textContent ?? ""}`;
   if (!sheet.open) sheet.showModal();
   // Focus the sheet itself, or iPhones draw a focus ring around the first button.
   sheet.tabIndex = -1;
   sheet.focus({ preventScroll: true });
   sheet.scrollTop = 0;
+  if (!was) enter(sheet, offstage(kind));
+  else if (was !== sheet.dataset.screen) { // redrawing the same screen stays still
+    const from = { transform: `translateX(${goingBack ? -36 : 36}px)`, opacity: 0 };
+    [...sheet.children].forEach((child) => enter(child, from, 260));
+  }
+  goingBack = false;
 }
+
+function closeSheet() {
+  if (!sheet.open || leaving) return;
+  if (still() || !sheet.animate) return sheet.close();
+  sheet.classList.add("leaving");
+  const motion = sheet.animate([{ transform: "none", opacity: 1 }, offstage(sheet.className.split(" ")[0])],
+    { duration: 220, easing: "cubic-bezier(.4,0,.8,.4)", fill: "forwards" });
+  leaving = { motion, timer: setTimeout(() => {
+    leaving = null;
+    sheet.close();
+    motion.cancel();
+    sheet.classList.remove("leaving");
+  }, 220) };
+}
+sheet.addEventListener("cancel", (e) => { e.preventDefault(); closeSheet(); });
+sheet.addEventListener("click", (e) => { if (e.target.closest(".back")) goingBack = true; }, true);
 
 // The rating card, laid out like Beli's: pick a circle, then the head-to-heads
 // open underneath. Nothing is saved until the album has found its spot.
@@ -441,6 +482,7 @@ function rate(album) {
 
     function draw() {
       if (Rank.done(step)) return finish(tier, step.lo);
+      const first = !versus.firstChild;
       versus.replaceChildren(el("div", { className: "panel" },
         el("p", { className: "ask", textContent: "Which do you prefer?" }),
         el("div", { className: "versus" }, choice(a, "new"), el("span", { className: "or", textContent: "OR" }), choice(others[Rank.mid(step)], "old")),
@@ -448,6 +490,7 @@ function rate(album) {
           btn("↶ Undo", () => { step = history.pop(); draw(); }, { className: "quiet", disabled: !history.length }),
           btn("Too tough", () => move(Rank.answer(step, "tie"))),
           btn("Skip ↷", () => move(Rank.skip(step)), { className: "quiet" }))));
+      enter(first ? versus.firstChild : versus.querySelector(".versus"), { opacity: 0, transform: "translateY(10px)" }, 220);
       versus.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
     draw();
@@ -466,7 +509,7 @@ function rate(album) {
   openSheet("ranking",
     el("div", { className: "panel head" },
       cover(a, 200), info(a),
-      btn("✕", () => sheet.close(), { className: "quiet", ariaLabel: "Close" })),
+      btn("✕", () => closeSheet(), { className: "quiet", ariaLabel: "Close" })),
     el("div", { className: "panel" },
       el("p", { className: "ask", textContent: "How was it?" }),
       el("div", { className: "circles" }, ...circles)),
@@ -516,7 +559,7 @@ function reveal(id) {
     list.length > 1 && el("div", {}, ...neighbours),
     list.length === 1 && note("Your first one. Rank another and you'll be picking between them."),
     el("div", { className: "pills reveal-actions" },
-      btn("Done", () => { sheet.close(); go("lists", "ranked"); }, { className: "primary" }),
+      btn("Done", () => { closeSheet(); go("lists", "ranked"); }, { className: "primary" }),
       btn("More by them", () => artistSheet(mine, () => reveal(id)))));
 
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -579,7 +622,7 @@ async function artistSheet(a, back) {
   }
 }
 
-function albumPage(album, back = () => sheet.close()) {
+function albumPage(album, back = () => closeSheet()) {
   const a = record(album);
   const mine = scored(a.id);
 
@@ -620,7 +663,7 @@ function albumPage(album, back = () => sheet.close()) {
     el("h4", { textContent: "Tracks" }),
     trackList,
     saved(a.id) && btn(mine ? "Remove from ranking" : "Remove from Want to Listen",
-      () => { remove(a.id); save(); sheet.close(); }, { className: "quiet remove" }));
+      () => { remove(a.id); save(); closeSheet(); }, { className: "quiet remove" }));
 }
 // Redraw the page behind the sheet. Search keeps its own place.
 sheet.addEventListener("close", () => render());
