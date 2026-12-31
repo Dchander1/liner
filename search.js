@@ -209,7 +209,11 @@
     return names;
   }
 
-  const api = { search, moreBy, discography, newReleases, details, tracks, words, sources, key };
+  // Sleep and noise loops top the charts, but nobody is ranking them.
+  const isSoundscape = (a) =>
+    /(rain|thunder|ocean|brown|white|pink) ?(sounds?|noise)|for (deep )?sleep|baby lullab/i.test(a.title);
+
+  const api = { isSoundscape, search, moreBy, discography, newReleases, details, tracks, words, sources, key };
   if (typeof module !== "undefined") module.exports = api;
   else root.Search = api;
 })(this);

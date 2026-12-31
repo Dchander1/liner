@@ -166,7 +166,7 @@ let charts;
 const loadCharts = () =>
   (charts ??= fetch("charts.json", { cache: "no-cache" })
     .then((res) => { if (!res.ok) throw new Error(res.status); return res.json(); })
-    .then((data) => data.albums)
+    .then((data) => data.albums.filter((a) => !Search.isSoundscape(a)))
     .catch((error) => { charts = undefined; throw error; }));
 
 const SHELVES = [
@@ -358,6 +358,15 @@ function renderSearch() {
     artistPage = null;
     clearTimeout(timer);
     timer = setTimeout(() => search(out), 600);
+  };
+  // The keyboard's Search key runs it at once and puts the keyboard away.
+  input.enterKeyHint = "search";
+  input.onkeydown = (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    clearTimeout(timer);
+    input.blur();
+    search(out);
   };
   view.append(el("h2", { textContent: "Search" }), input, out);
   drawSearch(out);
@@ -680,8 +689,22 @@ function trackStars(albumId, box, faves, changed) {
 
 // A note or favourite makes an album worth keeping, so save it for later if it isn't saved yet.
 function keep(a, changes) {
+  const added = !saved(a.id);
   queueAlbum(a);
   update(a.id, changes);
+  if (added) {
+    const button = sheet.querySelector(".want");
+    if (button) button.textContent = "✓ Saved";
+    toast("Saved to Want to Listen");
+  }
+}
+
+// A short message at the bottom of the open page.
+function toast(message) {
+  sheet.querySelector(".toast")?.remove();
+  const node = el("div", { className: "toast", role: "status", textContent: message });
+  sheet.append(node);
+  setTimeout(() => node.remove(), 2400);
 }
 
 // Everything by one artist, opened from their name on an album page.
@@ -732,10 +755,10 @@ function albumPage(album, back = closeSheet) {
     el("div", { className: "pills" },
       btn(mine ? "Re-rank" : "Rank", () => rate(a), { className: "primary" }),
       !mine && btn(queued ? "✓ Saved" : "Want to Listen", () => {
-        queued ? remove(a.id) : queueAlbum(a);
+        state.queue.some((q) => q.id === a.id) ? remove(a.id) : queueAlbum(a);
         save();
         albumPage(a, back);
-      }),
+      }, { className: "want" }),
       el("a", { className: "button", href: spotify, target: "_blank", rel: "noopener", textContent: "Spotify ↗" })),
     mine && el("div", { className: "scoreline" }, badge(mine),
       el("span", { textContent: `#${place} of ${ranked().length} on your list` })),

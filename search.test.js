@@ -77,3 +77,10 @@ test("borrows the track list from another copy when one has none", async () => {
   global.fetch = apple;
   assert.deepStrictEqual(names, ["N95"]);
 });
+
+test("spots sleep and noise loops without catching real albums", () => {
+  for (const title of ["Rain Sounds For Sleep", "Brown Noise: Loops for Relaxation", "Thunderstorms For Sleep"])
+    assert.ok(Search.isSoundscape({ title }), title);
+  for (const title of ["Sleep Well Beast", "Purple Rain", "White Pony", "Pink Friday"])
+    assert.ok(!Search.isSoundscape({ title }), title);
+});

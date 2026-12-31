@@ -245,3 +245,5 @@ dialog.arriving::backdrop { animation: fade .45s ease both, whiten .7s ease both
 .reveal > .dial { animation-delay: .4s; }
 .reveal > .facts { animation-delay: 1.5s; }
 @media (prefers-reduced-motion: reduce) { .reveal > *, .reveal > .reveal-cover { animation: none; } }
+
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 5; transform: translateX(-50%); padding: 10px 18px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; animation: fade .2s ease both; }
