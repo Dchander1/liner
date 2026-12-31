@@ -218,3 +218,8 @@ button.by { min-height: 32px; padding: 0 8px; border: 0; color: var(--brand); fo
 /* Home screen iPhones: a full page reaches up behind the status bar too. */
 dialog.page::backdrop { background: var(--bg); }
 dialog:focus { outline: none; }
+
+/* Sync */
+.sync strong, .sync .sub { white-space: normal; }
+.sync > button { margin-top: 10px; }
+.sync .code { margin-top: 10px; font: 600 14px/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }

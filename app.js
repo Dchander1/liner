@@ -31,7 +31,10 @@ function load() {
     return empty();
   }
 }
-const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const save = () => {
+  localStorage.setItem(KEY, JSON.stringify(state));
+  Sync.changed();
+};
 
 // Builds elements with text nodes only, so album titles are never parsed as HTML.
 function el(tag, props = {}, ...children) {
@@ -710,9 +713,55 @@ function renderProfile() {
     chart("Top artists", mostCommon(list.map((a) => a.artist))),
     chart("Top genres", mostCommon(list.map((a) => a.genre))),
     chart("Decades", mostCommon(list.map(decade))),
+    syncCard(),
     el("div", { className: "tools" },
       btn("Back up", backup, { className: "quiet" }), btn("Restore", () => file.click(), { className: "quiet" }), file),
   ].filter(Boolean));
+}
+
+// The online copy: turn it on once, keep the code, and it saves itself.
+function syncCard() {
+  const info = Sync.info();
+  const card = el("div", { className: "card sync" });
+  if (info) {
+    const shown = Sync.pretty(info.code);
+    const copy = btn("Copy code", async () => {
+      try {
+        await navigator.clipboard.writeText(shown);
+        copy.textContent = "Copied ✓";
+      } catch {
+        alert(shown);
+      }
+    });
+    card.append(
+      el("strong", { textContent: "Sync is on" }),
+      el("span", { className: "sub", textContent: info.dirty ? "Waiting to save…" : "Your list is saved online." }),
+      el("p", { className: "code", textContent: shown }),
+      note("Keep this code somewhere safe, like Notes. It brings your list back, so don't share it."),
+      copy);
+    return card;
+  }
+  const input = el("input", { placeholder: "Paste your code", autocomplete: "off", autocapitalize: "off", ariaLabel: "Sync code" });
+  const use = btn("Get my list", async () => {
+    const code = Sync.clean(input.value);
+    try {
+      const data = await Sync.fetchList(code);
+      if (!data || !isState(data)) return alert("No list found for that code. Check that you pasted all of it.");
+      if (ranked().length + state.queue.length && !confirm("Replace the list on this phone with the saved one?")) return;
+      Sync.adopt(code);
+      state = { ...empty(), ...data };
+      localStorage.setItem(KEY, JSON.stringify(state));
+      render();
+    } catch {
+      alert("Couldn't reach the saved list. Check your connection and try again.");
+    }
+  });
+  card.append(
+    el("strong", { textContent: "Sync" }),
+    el("span", { className: "sub", textContent: "Save your list online. No sign-in." }),
+    btn("Turn on sync", async () => { await Sync.turnOn(); render(); }, { className: "primary" }),
+    el("details", {}, el("summary", { textContent: "I already have a code" }), el("div", { className: "logger" }, input, use)));
+  return card;
 }
 
 function backup() {
@@ -735,4 +784,6 @@ async function restore(event) {
 }
 
 document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => go(b.dataset.tab)));
+// Refresh the Profile card once a save finishes.
+Sync.start(() => state, () => { if (tab === "profile" && !sheet.open && !view.querySelector("input:focus")) render(); });
 render();
