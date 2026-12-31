@@ -103,10 +103,10 @@ function iconBtn(name, label, onclick, on = false) {
 }
 
 // A row you can tap to open the album, with a score or buttons beside it.
-function row(a, { lead, sub, extra, title } = {}) {
+function row(a, { lead, sub, extra, title, open = () => albumPage(a) } = {}) {
   return el("div", { className: "row" },
     lead,
-    tappable("open", () => albumPage(a), cover(a, 200), info(title ? { ...a, title } : a, sub)),
+    tappable("open", open, cover(a, 200), info(title ? { ...a, title } : a, sub)),
     extra);
 }
 
@@ -502,7 +502,30 @@ function keep(a, changes) {
   update(a.id, changes);
 }
 
-function albumPage(album) {
+// Everything by one artist, opened from their name on an album page.
+async function artistSheet(a, back) {
+  const status = note(`Loading ${a.artist}…`);
+  const list = el("div", {}, status);
+  openSheet("page",
+    btn("‹ Back", back, { className: "quiet back" }),
+    el("h2", { textContent: a.artist }),
+    list);
+  try {
+    const id = a.artistId || (await Search.details([a.id]))[0]?.artistId;
+    // Leave out singles, and second copies of the same album (clean and explicit).
+    const albums = [...new Map((await Search.discography(id))
+      .filter((x) => !/ - Single$/.test(x.title))
+      .map((x) => [`${x.title}|${x.year}`, x])).values()];
+    const draw = () => list.replaceChildren(...albums.map((x) =>
+      row(x, { extra: searchActions(x, draw), open: () => albumPage(x, () => artistSheet(a, back)) })));
+    if (albums.length) draw();
+    else status.textContent = "No albums found.";
+  } catch {
+    status.textContent = "Couldn't load that artist. Wait a minute, then try again.";
+  }
+}
+
+function albumPage(album, back = () => sheet.close()) {
   const a = record(album);
   const mine = scored(a.id);
 
@@ -521,18 +544,18 @@ function albumPage(album) {
   const spotify = `https://open.spotify.com/search/${encodeURIComponent(`${a.title} ${a.artist}`)}`;
   const noteRow = el("details", { open: Boolean(a.note) }, el("summary", { textContent: "Notes" }), text);
   openSheet("page",
-    btn("‹ Back", () => sheet.close(), { className: "quiet back" }),
+    btn("‹ Back", back, { className: "quiet back" }),
     el("div", { className: "album-top" },
       cover(a, 600),
       el("h2", { textContent: a.title }),
-      el("p", { className: "by", textContent: a.artist }),
+      btn(`${a.artist} ›`, () => artistSheet(a, () => albumPage(a, back)), { className: "by" }),
       el("p", { className: "meta", textContent: [a.year, a.genre].filter(Boolean).join(" · ") })),
     el("div", { className: "pills" },
       btn(mine ? "Re-rank" : "Rank", () => rate(a), { className: "primary" }),
       !mine && btn(queued ? "✓ Saved" : "Want to Listen", () => {
         queued ? remove(a.id) : queueAlbum(a);
         save();
-        albumPage(a);
+        albumPage(a, back);
       }),
       el("a", { className: "button", href: spotify, target: "_blank", rel: "noopener", textContent: "Spotify ↗" })),
     mine && el("div", { className: "scoreline" }, badge(mine),

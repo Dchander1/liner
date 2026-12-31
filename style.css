@@ -194,3 +194,5 @@ details[open] > summary::after { content: "–"; }
 .me { text-align: center; margin-bottom: 8px; }
 button.avatar { display: block; width: 96px; height: 96px; padding: 0; margin: 4px auto 0; border: 0; background-color: #161616; background-size: cover; background-position: center; }
 .me .quiet { color: var(--brand); font-size: 13px; }
+
+button.by { min-height: 32px; padding: 0 8px; border: 0; color: var(--brand); font-weight: 600; font-size: 15px; }
