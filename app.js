@@ -560,6 +560,36 @@ function mostCommon(values) {
   return [...totals].sort((a, b) => b[1] - a[1]).slice(0, 3);
 }
 
+// The profile photo is cropped square, shrunk, and kept only on this device (and in backups).
+function avatar() {
+  const photo = state.photo?.startsWith("data:image/") ? state.photo : "";
+  const pick = el("input", { type: "file", accept: "image/*", hidden: true });
+  pick.onchange = async () => {
+    const file = pick.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const side = Math.min(img.naturalWidth, img.naturalHeight);
+      const canvas = el("canvas", { width: 320, height: 320 });
+      canvas.getContext("2d").drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 320, 320);
+      state.photo = canvas.toDataURL("image/jpeg", 0.85);
+      save();
+      render();
+    } catch {
+      alert("Couldn't use that photo. Try another one.");
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+  const circle = btn("", () => pick.click(), { className: "avatar", ariaLabel: photo ? "Change profile photo" : "Add profile photo" });
+  if (photo) circle.style.backgroundImage = `url("${photo}")`;
+  return el("div", { className: "me" }, circle,
+    btn(photo ? "Change photo" : "Add photo", () => pick.click(), { className: "quiet" }), pick);
+}
+
 function goalCard(year) {
   const done = ranked().filter((a) => when(a).startsWith(year)).length;
   const goal = state.goal || 0;
@@ -592,7 +622,7 @@ function renderProfile() {
 
   view.append(...[
     el("h2", { textContent: "Profile" }),
-    el("div", { className: "avatar" }),
+    avatar(),
     el("div", { className: "stats" },
       stat(list.length, "ranked"), stat(average, "avg score")),
     link("check", "Listened", list.length, () => go("lists", "ranked")),

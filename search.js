@@ -4,6 +4,10 @@
 // Apple's album text search leaves some albums out (ROSALÍA's LUX is one), but
 // an artist's own album list has them. So search also finds the artist and reads
 // that list.
+//
+// Apple also doesn't say which album of a name is the well-known one ("blonde"
+// doesn't even return Frank Ocean's). Deezer's search is ordered by popularity,
+// so it picks those albums and they are then read from Apple.
 (function (root) {
   const API = "https://itunes.apple.com/";
 
@@ -52,6 +56,65 @@
     return [];
   }
 
+  // Deezer only answers other sites by sending a script to run. It runs in a
+  // sandboxed frame, which cannot read this app's saved lists, and posts back data.
+  const askDeezer = (query) => new Promise((resolve, reject) => {
+    const frame = document.createElement("iframe");
+    frame.sandbox = "allow-scripts";
+    frame.hidden = true;
+    const src = "https://api.deezer.com/search/album?output=jsonp&callback=done&limit=25&q=" + encodeURIComponent(query);
+    frame.srcdoc = `<script>function done(r){parent.postMessage(r,"*")}<\/script><script src="${src}"><\/script>`;
+    const finish = (settle, value) => {
+      clearTimeout(timer);
+      root.removeEventListener("message", heard);
+      frame.remove();
+      settle(value);
+    };
+    const heard = (e) => e.source === frame.contentWindow && finish(resolve, e.data?.data || []);
+    const timer = setTimeout(() => finish(reject, new Error("timeout")), 4000);
+    root.addEventListener("message", heard);
+    document.body.append(frame);
+  });
+  const sources = { popular: askDeezer };
+
+  // Drop "(Deluxe Edition)" and the like.
+  const plain = (title) => words(String(title).replace(/[([].*$/, "")).join(" ");
+
+  // The three best-known albums whose title starts with the query. Returns [] if
+  // Deezer can't be reached, so search still works without it.
+  const known = new Map();
+  async function popularTitles(query) {
+    const title = query.join(" ");
+    if (title.length < 3) return [];
+    if (!known.has(title)) {
+      try {
+        const hits = (await sources.popular(title))
+          .filter((r) => r.record_type === "album" && `${plain(r.title)} `.startsWith(title))
+          .map((r) => ({ title: plain(r.title), artist: String(r.artist?.name) }));
+        known.set(title, [...new Map(hits.map((h) => [`${h.title}|${h.artist}`, h])).values()].slice(0, 3));
+      } catch {
+        return [];
+      }
+    }
+    return known.get(title);
+  }
+
+  // Apple's copy of each of those albums, read from the artist's own list.
+  async function inApple(hits) {
+    const same = (a, b) => words(a).join(" ") === words(b).join(" ");
+    const people = await Promise.all(hits.map(async (h) =>
+      (await getJson("search", { term: h.artist, entity: "musicArtist", limit: 5 })).find((a) => same(a.artistName, h.artist))));
+    const ids = [...new Set(people.filter(Boolean).map((a) => a.artistId))];
+    if (!ids.length) return [];
+    const theirs = await lookupAlbums(ids);
+    return hits.map((h, i) => {
+      const { title } = h;
+      return theirs
+        .filter((r) => r.artistId === people[i]?.artistId && !isSingle(r) && `${words(r.collectionName).join(" ")} `.startsWith(`${title} `))
+        .sort((a, b) => a.collectionName.length - b.collectionName.length)[0]; // the plain edition
+    }).filter(Boolean);
+  }
+
   // Returns { albums, artists }. Artists can be opened to see everything they made.
   async function search(term) {
     const link = term.match(/music\.apple\.com\/\S*?\/(\d+)(?:[?#]|$)/);
@@ -59,6 +122,7 @@
 
     const query = words(term).filter((w) => w !== "by");
     if (!query.length) return { albums: [], artists: [] };
+    const popular = popularTitles(query).then(inApple).catch(() => []);
     const found = await getJson("search", { term: query.join(" "), entity: "album", limit: 25 });
     const artists = await findArtists(query).catch(() => []);
 
@@ -70,8 +134,10 @@
     });
 
     return {
-      albums: unique([...matching.sort(inOrder), ...found]).map(toAlbum),
-      artists: artists.map((a) => ({ id: a.artistId, name: a.artistName, genre: a.primaryGenreName })),
+      albums: unique([...(await popular), ...matching.sort(inOrder), ...found]).map(toAlbum),
+      // One row per name: several artists can share one.
+      artists: [...new Map(artists.map((a) => [words(a.artistName).join(" "), a]).reverse()).values()]
+        .map((a) => ({ id: a.artistId, name: a.artistName, genre: a.primaryGenreName })),
     };
   }
 
@@ -104,7 +170,7 @@
       .sort((a, b) => a.discNumber - b.discNumber || a.trackNumber - b.trackNumber)
       .map((r) => r.trackName);
 
-  const api = { search, moreBy, discography, newReleases, details, tracks, words };
+  const api = { search, moreBy, discography, newReleases, details, tracks, words, sources };
   if (typeof module !== "undefined") module.exports = api;
   else root.Search = api;
 })(this);

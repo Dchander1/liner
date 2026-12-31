@@ -22,3 +22,19 @@ test("finds an album that Apple's album search leaves out", async () => {
   assert.strictEqual(r.albums[0].title, "LUX");
   assert.deepStrictEqual(r.artists.map((a) => a.name), ["ROSALÍA"]);
 });
+
+test("puts the best-known album of a name first", async () => {
+  const apple = global.fetch;
+  const reply = (results) => ({ ok: true, json: async () => ({ results }) });
+  const blonde = (id, artist, artistId) => ({ ...album(id, "Blonde", artist), artistId });
+  global.fetch = async (url) => {
+    const u = new URL(url);
+    if (u.pathname === "/lookup") return reply([blonde(9, "Frank Ocean", 5)]);
+    if (u.searchParams.get("term") === "Frank Ocean") return reply([{ artistId: 5, artistName: "Frank Ocean" }]);
+    return reply(u.searchParams.get("entity") === "album" ? [blonde(8, "Someone", 6)] : []);
+  };
+  Search.sources.popular = async () => [{ record_type: "album", title: "Blonde", artist: { name: "Frank Ocean" } }];
+  const r = await Search.search("blonde");
+  global.fetch = apple;
+  assert.strictEqual(r.albums[0].artist, "Frank Ocean");
+});

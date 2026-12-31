@@ -189,3 +189,8 @@ details[open] > summary::after { content: "–"; }
 .track .star { flex: none; font-size: 17px; color: #bbb; }
 .track[aria-pressed=true] { color: var(--ink); }
 .track[aria-pressed=true] .star { color: var(--brand); }
+
+/* Profile photo */
+.me { text-align: center; margin-bottom: 8px; }
+button.avatar { display: block; width: 96px; height: 96px; padding: 0; margin: 4px auto 0; border: 0; background-color: #161616; background-size: cover; background-position: center; }
+.me .quiet { color: var(--brand); font-size: 13px; }
