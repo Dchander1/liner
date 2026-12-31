@@ -130,7 +130,7 @@ function go(next, list) {
   artistPage = null;
   window.scrollTo(0, 0);
   render();
-  enter(view, { opacity: 0, transform: "translateY(8px)" }, 220);
+  enter(view, { opacity: 0, transform: "translateY(8px)" }, 320);
 }
 
 function render() {
@@ -401,7 +401,7 @@ function drawSearch(out) {
 
 // Motion: new pages slide in from the side, Back reverses it, the rating card drops in.
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const enter = (node, from, ms = 300) => {
+const enter = (node, from, ms = 450) => {
   if (!still()) node.animate?.([from, { transform: "none", opacity: 1 }], { duration: ms, easing: "cubic-bezier(.22,.8,.24,1)" });
 };
 const offstage = (kind) => (kind === "page" ? { transform: "translateX(100%)" } : { transform: "translateY(-32px)", opacity: 0 });
@@ -428,7 +428,7 @@ function openSheet(kind, ...children) {
   if (!was) enter(sheet, offstage(kind));
   else if (was !== sheet.dataset.screen) { // redrawing the same screen stays still
     const from = { transform: `translateX(${goingBack ? -36 : 36}px)`, opacity: 0 };
-    [...sheet.children].forEach((child) => enter(child, from, 260));
+    [...sheet.children].forEach((child) => enter(child, from, 400));
   }
   goingBack = false;
 }
@@ -441,13 +441,13 @@ function closeSheet() {
   const at = sheet.style.transform || "none";
   sheet.style.transform = "";
   const motion = sheet.animate([{ transform: at, opacity: 1 }, offstage(sheet.className.split(" ")[0])],
-    { duration: 220, easing: "cubic-bezier(.4,0,.8,.4)", fill: "forwards" });
+    { duration: 340, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" });
   leaving = { motion, timer: setTimeout(() => {
     leaving = null;
     sheet.close();
     motion.cancel();
     sheet.classList.remove("leaving");
-  }, 220) };
+  }, 340) };
 }
 // Swipe right anywhere on a page to go back, with the page following your finger.
 let drag = null;
@@ -484,7 +484,7 @@ function release(e) {
   } else {
     const from = sheet.style.transform;
     sheet.style.transform = "";
-    sheet.animate?.([{ transform: from }, { transform: "none" }], { duration: 180, easing: "ease-out" });
+    sheet.animate?.([{ transform: from }, { transform: "none" }], { duration: 280, easing: "ease-out" });
     sheet.classList.remove("dragging");
   }
 }
@@ -535,7 +535,7 @@ function rate(album) {
           btn("↶ Undo", () => { step = history.pop(); draw(); }, { className: "quiet", disabled: !history.length }),
           btn("Too tough", () => move(Rank.answer(step, "tie"))),
           btn("Skip ↷", () => move(Rank.skip(step)), { className: "quiet" }))));
-      enter(first ? versus.firstChild : versus.querySelector(".versus"), { opacity: 0, transform: "translateY(10px)" }, 220);
+      enter(first ? versus.firstChild : versus.querySelector(".versus"), { opacity: 0, transform: "translateY(10px)" }, 320);
       versus.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
     draw();
