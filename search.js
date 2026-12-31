@@ -40,7 +40,16 @@
   const isSingle = (r) => / - Single$/.test(r.collectionName);
   const albumsOnly = (list) => list.filter((r) => r.wrapperType === "collection");
   const inOrder = (a, b) => isSingle(a) - isSingle(b) || b.releaseDate.localeCompare(a.releaseDate);
-  const unique = (list) => [...new Map(list.map((r) => [r.collectionId, r])).values()];
+  // Apple lists some albums twice (clean and explicit, say). Same artist, title
+// and year means the same album, so only the first copy is kept.
+  const key = (a) => [a.artist, a.title, a.year].join("|").toLowerCase();
+  const unique = (list) => {
+    const seen = new Set();
+    return list.filter((r) => {
+      const k = key(toAlbum(r));
+      return !seen.has(k) && seen.add(k);
+    });
+  };
 
   const lookupAlbums = async (ids, extra = {}) =>
     albumsOnly(await getJson("lookup", { id: ids.join(","), entity: "album", limit: 200, ...extra }));
@@ -170,7 +179,7 @@
       .sort((a, b) => a.discNumber - b.discNumber || a.trackNumber - b.trackNumber)
       .map((r) => r.trackName);
 
-  const api = { search, moreBy, discography, newReleases, details, tracks, words, sources };
+  const api = { search, moreBy, discography, newReleases, details, tracks, words, sources, key };
   if (typeof module !== "undefined") module.exports = api;
   else root.Search = api;
 })(this);

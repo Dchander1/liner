@@ -172,7 +172,8 @@ function listPage(title, albums) {
 }
 
 // Discover only shows albums you haven't ranked, saved or logged.
-const unheard = (a) => !saved(a.id) && !state.diary.some((d) => d.albumId === a.id);
+const unheard = (a) => !saved(a.id) && !state.diary.some((d) => d.albumId === a.id) &&
+  !LISTS.some((k) => state[k].some((b) => Search.key(b) === Search.key(a))); // another edition of one you have
 
 function renderHome() {
   view.append(
@@ -565,10 +566,7 @@ async function artistSheet(a, back) {
     list);
   try {
     const id = a.artistId || (await Search.details([a.id]))[0]?.artistId;
-    // Leave out singles, and second copies of the same album (clean and explicit).
-    const albums = [...new Map((await Search.discography(id))
-      .filter((x) => !/ - Single$/.test(x.title))
-      .map((x) => [`${x.title}|${x.year}`, x])).values()];
+    const albums = (await Search.discography(id)).filter((x) => !/ - Single$/.test(x.title));
     const draw = () => list.replaceChildren(...albums.map((x) =>
       row(x, { extra: searchActions(x, draw), open: () => albumPage(x, () => artistSheet(a, back)) })));
     if (albums.length) draw();

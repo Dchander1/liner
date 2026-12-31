@@ -38,3 +38,11 @@ test("puts the best-known album of a name first", async () => {
   global.fetch = apple;
   assert.strictEqual(r.albums[0].artist, "Frank Ocean");
 });
+
+test("counts two editions of an album as one", async () => {
+  const apple = global.fetch;
+  global.fetch = async () => ({ ok: true, json: async () => ({ results: [album(21, "NITROUS"), album(22, "NITROUS"), album(23, "OCTANE")] }) });
+  const list = await Search.discography(77);
+  global.fetch = apple;
+  assert.deepStrictEqual(list.map((a) => a.title), ["NITROUS", "OCTANE"]);
+});
