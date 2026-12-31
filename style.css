@@ -1,0 +1,30 @@
+:root { --bg: #14121a; --card: #201d29; --text: #f4f1ea; --dim: #9d97ab; --accent: #ffb454; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 560px; padding: 20px 16px 96px; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
+h1 { margin: 0; font-size: 32px; letter-spacing: -1px; }
+h2 { font-size: 18px; margin: 0 0 12px; }
+p { color: var(--dim); margin: 4px 0 16px; }
+button, input { font: inherit; color: inherit; }
+button { background: var(--card); border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); }
+input[type=search] { width: 100%; background: var(--card); border: 0; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 8px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--card); }
+nav button { flex: 1; max-width: 170px; color: var(--dim); }
+nav button[aria-current=page] { background: var(--accent); color: #1b1408; font-weight: 600; }
+.row { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.row img { width: 56px; height: 56px; border-radius: 6px; flex: none; }
+.row .info { flex: 1; min-width: 0; }
+.row .info div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row small { color: var(--dim); }
+.num { width: 24px; text-align: right; color: var(--dim); flex: none; }
+.score { font-weight: 700; color: var(--accent); background: none; font-size: 18px; min-width: 48px; }
+.actions { display: flex; gap: 6px; }
+.actions button { padding: 8px 10px; font-size: 14px; }
+.tools { display: flex; gap: 8px; margin-top: 24px; }
+dialog { width: min(92vw, 480px); background: var(--bg); color: var(--text); border: 1px solid var(--card); border-radius: 16px; padding: 20px; }
+dialog::backdrop { background: rgb(0 0 0 / .7); }
+.versus { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.versus button { display: flex; flex-direction: column; justify-content: flex-start; gap: 6px; padding: 10px; }
+.versus img { width: 100%; aspect-ratio: 1; border-radius: 8px; }
+.versus small { color: var(--dim); }
+.stack { display: flex; flex-direction: column; gap: 8px; }
