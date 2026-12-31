@@ -657,12 +657,19 @@ function albumPage(album, back = () => closeSheet()) {
       el("a", { className: "button", href: spotify, target: "_blank", rel: "noopener", textContent: "Spotify ↗" })),
     mine && el("div", { className: "scoreline" }, badge(mine),
       el("span", { textContent: `#${place} of ${ranked().length} on your list` })),
+    mine && btn("Remove ranking", () => {
+      if (!confirm(`Remove ${a.title} from your rankings? Its notes, favorite tracks and date go too.`)) return;
+      remove(a.id);
+      save();
+      const { note, faves, listened, rankedAt, ...fresh } = a;
+      albumPage(fresh, back);
+    }, { className: "quiet unrank" }),
     el("div", { className: "details" },
       noteRow,
       mine && el("label", { className: "daterow" }, el("span", { textContent: "Date listened" }), date)),
     el("h4", { textContent: "Tracks" }),
     trackList,
-    saved(a.id) && btn(mine ? "Remove from ranking" : "Remove from Want to Listen",
+    !mine && saved(a.id) && btn("Remove from Want to Listen",
       () => { remove(a.id); save(); closeSheet(); }, { className: "quiet remove" }));
 }
 // Redraw the page behind the sheet. Search keeps its own place.

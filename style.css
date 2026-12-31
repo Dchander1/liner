@@ -230,3 +230,5 @@ dialog.leaving::backdrop { animation: fade-out .22s ease both; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { dialog::backdrop { animation: none !important; } }
+
+button.unrank { display: flex; margin: 4px auto 0; color: var(--red); font-size: 13px; }
