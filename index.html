@@ -4,26 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Liner</title>
-  <meta name="theme-color" content="#14121a">
+  <meta name="theme-color" content="#f4efe4">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <header>
     <h1>Liner</h1>
-    <p>Your albums, ranked.</p>
+    <p id="subtitle"></p>
   </header>
   <main id="view"></main>
   <nav>
-    <button data-tab="ranked">Ranked</button>
-    <button data-tab="search">Add</button>
-    <button data-tab="queue">To listen</button>
+    <button type="button" data-tab="ranked">Ranked</button>
+    <button type="button" data-tab="search">Add</button>
+    <button type="button" data-tab="queue">To listen</button>
+    <button type="button" data-tab="diary">Diary</button>
   </nav>
   <dialog id="sheet"></dialog>
-  <script src="rank.js"></script>
-  <script src="search.js"></script>
-  <script src="app.js"></script>
+  <script src="rank.js?v=5"></script>
+  <script src="search.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
