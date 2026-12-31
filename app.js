@@ -129,16 +129,32 @@ function go(next, list) {
   if (list) listTab = list;
   artistPage = null;
   window.scrollTo(0, 0);
+  view.replaceChildren(); // a tab starts fresh, shelves included
+  shelfAt = {};
   render();
+  window.scrollTo(0, 0);
   enter(view, { opacity: 0, transform: "translateY(8px)" }, 320);
 }
 
+// What the page was last drawn from, and how far along each shelf was.
+let drawn;
+let shelfAt = {};
+let lastYours = [];
+let lastCharts;
+const keepShelves = (box) => box.querySelectorAll(".shelf").forEach((row) => {
+  row.scrollLeft = shelfAt[row.id] || 0;
+});
+
 function render() {
+  view.querySelectorAll(".shelf").forEach((row) => { shelfAt[row.id] = row.scrollLeft; });
+  drawn = localStorage.getItem(KEY);
+  const y = window.scrollY;
   document.querySelectorAll("nav button").forEach((b) =>
     b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
   document.body.dataset.tab = tab; // the wordmark only shows on Discover
   view.replaceChildren();
   ({ home: renderHome, lists: renderLists, search: renderSearch, profile: renderProfile })[tab]();
+  window.scrollTo(0, y);
 }
 
 const chip = (label, onclick) => btn(label, onclick, { className: "chip" });
@@ -163,8 +179,8 @@ const shelf = (title, albums) => albums.length > 0 && el("section", {},
   el("div", { className: "section-head" },
     el("h3", { textContent: title }),
     albums.length > 3 && btn("See all", () => listPage(title, albums), { className: "more" })),
-  el("div", { className: "shelf" }, ...albums.slice(0, 12).map((a) =>
-    tappable("card", () => albumPage(a), cover(a, 300), info(a, a.artist)))));
+  Object.assign(el("div", { className: "shelf" }, ...albums.slice(0, 12).map((a) =>
+    tappable("card", () => albumPage(a), cover(a, 300), info(a, a.artist)))), { id: `shelf ${title}` }));
 
 function listPage(title, albums) {
   const draw = () => openSheet("page",
@@ -186,9 +202,11 @@ function renderHome() {
     el("div", { className: "chips" },
       chip("Want to Listen", () => go("lists", "want")),
       chip("Recs", () => go("lists", "recs"))));
-  const yours = el("div");
-  const chartsBox = el("div", {}, note("Loading the charts…"));
+  const yours = el("div", {}, ...lastYours); // shown while it checks again
+  const chartsBox = el("div", {}, ...(lastCharts || [note("Loading the charts…")]));
   view.append(yours, chartsBox);
+  keepShelves(yours);
+  keepShelves(chartsBox);
   drawCharts(chartsBox);
   drawYours(yours);
 }
@@ -198,14 +216,17 @@ async function drawCharts(box) {
     const albums = (await loadCharts()).filter(unheard);
     const since = new Date(Date.now() - 45 * 864e5).toLocaleDateString("en-CA");
     const fresh = albums.filter((a) => a.released >= since && a.released <= today()).slice(0, 30);
-    box.replaceChildren(...[
+    lastCharts = [
       shelf("New this month", fresh),
       shelf("Trending now", albums.filter((a) => !fresh.includes(a)).slice(0, 30)),
       ...SHELVES.map(([title, genre]) => {
         const list = albums.filter((a) => a.genre === genre);
         return list.length >= 3 && shelf(title, list.slice(0, 30));
       }),
-    ].filter(Boolean));
+    ].filter(Boolean);
+    box.querySelectorAll(".shelf").forEach((row) => { shelfAt[row.id] = row.scrollLeft; });
+    box.replaceChildren(...lastCharts);
+    keepShelves(box);
   } catch {
     box.replaceChildren(note("Couldn't load the charts. Check your connection."));
   }
@@ -218,10 +239,13 @@ async function drawYours(box) {
     const fresh = (await Search.newReleases(artists([...ranked(), ...state.queue]))).filter(unheard);
     const loved = artists(ranked().filter((a) => a.tier === "loved")).slice(0, 5);
     const more = loved.length ? (await Search.moreBy(loved)).filter(unheard) : [];
-    box.replaceChildren(...[
+    lastYours = [
       shelf("New from your artists", fresh),
       shelf("Because you liked them", more.slice(0, 30)),
-    ].filter(Boolean));
+    ].filter(Boolean);
+    box.querySelectorAll(".shelf").forEach((row) => { shelfAt[row.id] = row.scrollLeft; });
+    box.replaceChildren(...lastYours);
+    keepShelves(box);
   } catch {
     box.replaceChildren(note("Couldn't check your artists just now."));
   }
@@ -730,8 +754,8 @@ function albumPage(album, back = closeSheet) {
     !mine && saved(a.id) && btn("Remove from Want to Listen",
       () => { remove(a.id); save(); closeSheet(); }, { className: "quiet remove" }));
 }
-// Redraw the page behind the sheet. Search keeps its own place.
-sheet.addEventListener("close", () => render());
+// Redraw the page behind the sheet only if something changed, so it stays put.
+sheet.addEventListener("close", () => { if (localStorage.getItem(KEY) !== drawn) render(); });
 
 /* Diary and stats */
 
