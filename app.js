@@ -478,15 +478,16 @@ function rate(album) {
 function trackStars(albumId, box, faves, changed) {
   Search.tracks(albumId).then((names) => {
     box.replaceChildren(...names.map((name, i) => {
-      const paint = () => {
-        star.textContent = `${faves.has(name) ? "★" : "☆"}  ${i + 1}. ${name}`;
-        star.setAttribute("aria-pressed", faves.has(name));
-      };
-      const star = btn("", () => {
+      const mark = el("span", { className: "star" });
+      const star = tappable("track", () => {
         faves.has(name) ? faves.delete(name) : faves.add(name);
         changed();
         paint();
-      }, { className: "track" });
+      }, el("span", { className: "no", textContent: i + 1 }), el("span", { className: "name", textContent: name }), mark);
+      const paint = () => {
+        mark.textContent = faves.has(name) ? "★" : "☆";
+        star.setAttribute("aria-pressed", faves.has(name));
+      };
       paint();
       return star;
     }));
@@ -518,14 +519,14 @@ function albumPage(album) {
   const place = ranked().findIndex((x) => x.id === a.id) + 1;
   const queued = state.queue.some((q) => q.id === a.id);
   const spotify = `https://open.spotify.com/search/${encodeURIComponent(`${a.title} ${a.artist}`)}`;
+  const noteRow = el("details", { open: Boolean(a.note) }, el("summary", { textContent: "Notes" }), text);
   openSheet("page",
     btn("‹ Back", () => sheet.close(), { className: "quiet back" }),
-    el("div", { className: "page-head" },
-      cover(a, 400),
-      el("div", { className: "info" },
-        el("h2", { textContent: a.title }),
-        el("span", { className: "sub", textContent: a.artist }),
-        el("span", { className: "sub", textContent: [a.year, a.genre].filter(Boolean).join(" · ") }))),
+    el("div", { className: "album-top" },
+      cover(a, 600),
+      el("h2", { textContent: a.title }),
+      el("p", { className: "by", textContent: a.artist }),
+      el("p", { className: "meta", textContent: [a.year, a.genre].filter(Boolean).join(" · ") })),
     el("div", { className: "pills" },
       btn(mine ? "Re-rank" : "Rank", () => rate(a), { className: "primary" }),
       !mine && btn(queued ? "✓ Saved" : "Want to Listen", () => {
@@ -534,13 +535,11 @@ function albumPage(album) {
         albumPage(a);
       }),
       el("a", { className: "button", href: spotify, target: "_blank", rel: "noopener", textContent: "Spotify ↗" })),
-    mine && el("div", { className: "scorecard" }, badge(mine),
-      el("div", {}, el("strong", { textContent: "Your score" }),
-        el("span", { className: "sub", textContent: `#${place} of ${ranked().length} on your list` }))),
-    el("h4", { textContent: "Notes" }),
-    text,
-    mine && el("h4", { textContent: "Date listened" }),
-    mine && date,
+    mine && el("div", { className: "scoreline" }, badge(mine),
+      el("span", { textContent: `#${place} of ${ranked().length} on your list` })),
+    el("div", { className: "details" },
+      noteRow,
+      mine && el("label", { className: "daterow" }, el("span", { textContent: "Date listened" }), date)),
     el("h4", { textContent: "Tracks" }),
     trackList,
     saved(a.id) && btn(mine ? "Remove from ranking" : "Remove from Want to Listen",
