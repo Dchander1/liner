@@ -77,6 +77,15 @@
 
   const discography = async (artistId) => unique((await lookupAlbums([artistId])).sort(inOrder)).map(toAlbum);
 
+  // Full-length albums by several artists, taken in turn so no one artist fills the list.
+  async function moreBy(artistIds) {
+    const list = unique((await lookupAlbums(artistIds)).filter((r) => !isSingle(r)).sort(inOrder));
+    const groups = artistIds.map((id) => list.filter((r) => r.artistId === id));
+    const mixed = [];
+    for (let i = 0; groups.some((g) => g[i]); i++) groups.forEach((g) => g[i] && mixed.push(g[i]));
+    return mixed.map(toAlbum);
+  }
+
   // Albums released in the last `days` days by the given artists.
   async function newReleases(artistIds, days = 120) {
     if (!artistIds.length) return [];
@@ -95,7 +104,7 @@
       .sort((a, b) => a.discNumber - b.discNumber || a.trackNumber - b.trackNumber)
       .map((r) => r.trackName);
 
-  const api = { search, discography, newReleases, details, tracks, words };
+  const api = { search, moreBy, discography, newReleases, details, tracks, words };
   if (typeof module !== "undefined") module.exports = api;
   else root.Search = api;
 })(this);

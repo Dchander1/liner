@@ -27,3 +27,19 @@ test("scores stay inside their tier and fall with rank", () => {
     assert.deepStrictEqual(scores, [...scores].sort((a, b) => b - a));
   }
 });
+
+test("week streak counts back from this week or last", () => {
+  const today = "2026-12-31"; // a Thursday
+  assert.strictEqual(R.weekStreak([], today), 0);
+  assert.strictEqual(R.weekStreak(["2026-12-28", "2026-12-27", "2026-12-14"], today), 3);
+  assert.strictEqual(R.weekStreak(["2026-12-27"], today), 1);
+  assert.strictEqual(R.weekStreak(["2026-12-20"], today), 0);
+});
+
+test("skip offers a different album and stays in range", () => {
+  let s = R.start(3);
+  const seen = new Set();
+  for (let i = 0; i < 3; i++) { seen.add(R.mid(s)); s = R.skip(s); }
+  assert.deepStrictEqual([...seen].sort(), [0, 1, 2]);
+  assert.ok(R.done(R.skip(R.start(1))));
+});
