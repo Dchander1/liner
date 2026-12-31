@@ -168,7 +168,7 @@ const shelf = (title, albums) => albums.length > 0 && el("section", {},
 
 function listPage(title, albums) {
   const draw = () => openSheet("page",
-    btn("‹ Back", () => closeSheet(), { className: "quiet back" }),
+    btn("‹ Back", closeSheet, { className: "quiet back" }),
     el("h2", { textContent: title }),
     ...albums.map((a) => row(a, { extra: searchActions(a, draw) })));
   draw();
@@ -437,7 +437,10 @@ function closeSheet() {
   if (!sheet.open || leaving) return;
   if (still() || !sheet.animate) return sheet.close();
   sheet.classList.add("leaving");
-  const motion = sheet.animate([{ transform: "none", opacity: 1 }, offstage(sheet.className.split(" ")[0])],
+  // A swipe may have moved the page already, so carry on from there.
+  const at = sheet.style.transform || "none";
+  sheet.style.transform = "";
+  const motion = sheet.animate([{ transform: at, opacity: 1 }, offstage(sheet.className.split(" ")[0])],
     { duration: 220, easing: "cubic-bezier(.4,0,.8,.4)", fill: "forwards" });
   leaving = { motion, timer: setTimeout(() => {
     leaving = null;
@@ -446,6 +449,48 @@ function closeSheet() {
     sheet.classList.remove("leaving");
   }, 220) };
 }
+// Swipe right anywhere on a page to go back, with the page following your finger.
+let drag = null;
+sheet.addEventListener("touchstart", (e) => {
+  const usable = sheet.classList.contains("page") && !leaving && e.touches.length === 1 && !e.target.closest("input, textarea");
+  drag = usable ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, began: e.timeStamp, on: false } : null;
+}, { passive: true });
+sheet.addEventListener("touchmove", (e) => {
+  if (!drag) return;
+  const dx = e.touches[0].clientX - drag.x;
+  const dy = Math.abs(e.touches[0].clientY - drag.y);
+  if (!drag.on) {
+    if (dy > 10 && dy > Math.abs(dx)) drag = null; // scrolling
+    if (!drag || dx < 12 || dx < dy * 1.5) return;
+    drag.on = true;
+    const back = sheet.querySelector(".back");
+    // If Back would close the page, show what's underneath while dragging.
+    sheet.classList.toggle("dragging", !back || back.onclick === closeSheet);
+  }
+  e.preventDefault();
+  drag.dx = Math.max(0, dx);
+  sheet.style.transform = `translateX(${drag.dx}px)`;
+}, { passive: false });
+function release(e) {
+  const d = drag;
+  drag = null;
+  if (!d?.on) return;
+  const flick = d.dx > 40 && d.dx / (e.timeStamp - d.began) > 0.5;
+  const back = sheet.querySelector(".back");
+  if (e.type === "touchend" && (d.dx > sheet.clientWidth * 0.3 || flick)) {
+    if (!back || back.onclick === closeSheet) return closeSheet();
+    sheet.style.transform = "";
+    back.click();
+  } else {
+    const from = sheet.style.transform;
+    sheet.style.transform = "";
+    sheet.animate?.([{ transform: from }, { transform: "none" }], { duration: 180, easing: "ease-out" });
+    sheet.classList.remove("dragging");
+  }
+}
+sheet.addEventListener("touchend", release);
+sheet.addEventListener("touchcancel", release);
+
 sheet.addEventListener("cancel", (e) => { e.preventDefault(); closeSheet(); });
 sheet.addEventListener("click", (e) => { if (e.target.closest(".back")) goingBack = true; }, true);
 
@@ -509,7 +554,7 @@ function rate(album) {
   openSheet("ranking",
     el("div", { className: "panel head" },
       cover(a, 200), info(a),
-      btn("✕", () => closeSheet(), { className: "quiet", ariaLabel: "Close" })),
+      btn("✕", closeSheet, { className: "quiet", ariaLabel: "Close" })),
     el("div", { className: "panel" },
       el("p", { className: "ask", textContent: "How was it?" }),
       el("div", { className: "circles" }, ...circles)),
@@ -622,7 +667,7 @@ async function artistSheet(a, back) {
   }
 }
 
-function albumPage(album, back = () => closeSheet()) {
+function albumPage(album, back = closeSheet) {
   const a = record(album);
   const mine = scored(a.id);
 
