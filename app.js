@@ -499,7 +499,6 @@ function reveal(id) {
     el("span", { className: "num", textContent: list.indexOf(x) + 1 }),
     cover(x, 200), info(x, x.artist), badge(x)));
 
-  const text = `I gave ${mine.title} by ${mine.artist} a ${mine.score.toFixed(1)} on Liner. It's #${place} of ${list.length} on my list.`;
 
   openSheet("page",
     el("div", { className: "reveal" },
@@ -514,7 +513,6 @@ function reveal(id) {
     list.length === 1 && note("Your first one. Rank another and you'll be picking between them."),
     el("div", { className: "pills reveal-actions" },
       btn("Done", () => { sheet.close(); go("lists", "ranked"); }, { className: "primary" }),
-      navigator.share && btn("Share", () => navigator.share({ text }).catch(() => {})),
       btn("More by them", () => artistSheet(mine, () => reveal(id)))));
 
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
