@@ -426,6 +426,10 @@ function openSheet(kind, ...children) {
   sheet.focus({ preventScroll: true });
   sheet.scrollTop = 0;
   if (!was) enter(sheet, offstage(kind));
+  else if (was.startsWith("ranking|") && kind === "page") {
+    sheet.classList.add("arriving");
+    enter(sheet, { opacity: 0 }, 600);
+  }
   else if (was !== sheet.dataset.screen) { // redrawing the same screen stays still
     const from = { transform: `translateX(${goingBack ? -36 : 36}px)`, opacity: 0 };
     [...sheet.children].forEach((child) => enter(child, from, 400));
@@ -511,7 +515,16 @@ function rate(album) {
     remove(a.id);
     state[tier].splice(index, 0, { ...a, faves: [...faves], rankedAt: today() });
     save();
-    reveal(a.id);
+    // Let the last pick register: the rating card fades away, then the score arrives.
+    const cards = [...sheet.children];
+    cards.forEach((card) => {
+      card.style.pointerEvents = "none";
+      if (!still()) card.animate?.([{ opacity: 1 }, { opacity: 0, transform: "translateY(-12px)" }],
+        { duration: 350, delay: 250, fill: "forwards", easing: "ease-in" });
+    });
+    setTimeout(() => {
+      if (sheet.open && !leaving && cards[0]?.isConnected) reveal(a.id);
+    }, still() ? 0 : 600);
   }
 
   function compare(tier) {
@@ -607,10 +620,10 @@ function reveal(id) {
       btn("Done", () => { closeSheet(); go("lists", "ranked"); }, { className: "primary" }),
       btn("More by them", () => artistSheet(mine, () => reveal(id)))));
 
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const instant = still();
   const began = performance.now();
   const tick = (now) => {
-    const t = still ? 1 : Math.min(1, Math.max(0, (now - began) / 900));
+    const t = instant ? 1 : Math.min(1, Math.max(0, (now - began - 550) / 1400)); // starts once the ring is on screen
     const eased = 1 - (1 - t) ** 3;
     number.textContent = (mine.score * eased).toFixed(1);
     big.style.setProperty("--turn", `${mine.score * eased * 36}deg`);
