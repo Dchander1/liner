@@ -398,6 +398,9 @@ function openSheet(kind, ...children) {
   sheet.className = kind; // "page" or "ranking"
   sheet.replaceChildren(...children.filter(Boolean));
   if (!sheet.open) sheet.showModal();
+  // Focus the sheet itself, or iPhones draw a focus ring around the first button.
+  sheet.tabIndex = -1;
+  sheet.focus({ preventScroll: true });
   sheet.scrollTop = 0;
 }
 
@@ -418,13 +421,7 @@ function rate(album) {
     remove(a.id);
     state[tier].splice(index, 0, { ...a, faves: [...faves], rankedAt: today() });
     save();
-    const mine = scored(a.id);
-    const place = ranked().findIndex((x) => x.id === a.id) + 1;
-    openSheet("ranking",
-      el("div", { className: "panel center" }, cover(a, 400, "sheet-cover"),
-        el("h2", { textContent: a.title }), badge(mine),
-        el("p", { className: "note", textContent: `#${place} of ${ranked().length} on your list` }),
-        btn("Done", () => { sheet.close(); go("lists", "ranked"); }, { className: "primary" })));
+    reveal(a.id);
   }
 
   function compare(tier) {
@@ -472,6 +469,64 @@ function rate(album) {
     versus,
     el("div", { className: "panel options" },
       option("Add notes", notes), favorite, option("Add listen date", date)));
+}
+
+// The pay-off after ranking: the score counts up, then you see where it landed.
+function reveal(id) {
+  const list = ranked();
+  const at = list.findIndex((x) => x.id === id);
+  const mine = list[at];
+  const place = at + 1;
+
+  const big = el("div", { className: `dial ${mine.tier}`, ariaLabel: `Score ${mine.score.toFixed(1)}` });
+  const number = el("b", { textContent: "0.0" });
+  big.append(number);
+
+  // Where it ranks among the same artist and genre, once there is something to compare with.
+  const within = (key, label) => {
+    const group = mine[key] ? list.filter((x) => x[key] === mine[key]) : [];
+    return group.length > 1 && el("li", {}, el("b", { textContent: `#${group.findIndex((x) => x.id === id) + 1}` }),
+      el("span", { textContent: `of ${group.length} ${label}` }));
+  };
+  const facts = [
+    el("li", {}, el("b", { textContent: `#${place}` }), el("span", { textContent: `of ${list.length} overall` })),
+    within("artistId", `by ${mine.artist}`),
+    within("genre", `in ${mine.genre}`),
+  ].filter(Boolean);
+
+  const around = list.slice(Math.max(0, at - 2), at + 3);
+  const neighbours = around.map((x) => el("div", { className: x.id === id ? "row here" : "row" },
+    el("span", { className: "num", textContent: list.indexOf(x) + 1 }),
+    cover(x, 200), info(x, x.artist), badge(x)));
+
+  const text = `I gave ${mine.title} by ${mine.artist} a ${mine.score.toFixed(1)} on Liner. It's #${place} of ${list.length} on my list.`;
+
+  openSheet("page",
+    el("div", { className: "reveal" },
+      el("p", { className: "eyebrow", textContent: place === 1 && list.length > 1 ? "New number one" : "Ranked" }),
+      cover(mine, 600, "reveal-cover"),
+      el("h2", { textContent: mine.title }),
+      el("p", { className: "meta", textContent: mine.artist }),
+      big,
+      el("ul", { className: "facts" }, ...facts)),
+    list.length > 1 && el("h4", { textContent: "Where it landed" }),
+    list.length > 1 && el("div", {}, ...neighbours),
+    list.length === 1 && note("Your first one. Rank another and you'll be picking between them."),
+    el("div", { className: "pills reveal-actions" },
+      btn("Done", () => { sheet.close(); go("lists", "ranked"); }, { className: "primary" }),
+      navigator.share && btn("Share", () => navigator.share({ text }).catch(() => {})),
+      btn("More by them", () => artistSheet(mine, () => reveal(id)))));
+
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const began = performance.now();
+  const tick = (now) => {
+    const t = still ? 1 : Math.min(1, Math.max(0, (now - began) / 900));
+    const eased = 1 - (1 - t) ** 3;
+    number.textContent = (mine.score * eased).toFixed(1);
+    big.style.setProperty("--turn", `${mine.score * eased * 36}deg`);
+    if (t < 1 && big.isConnected) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 // Fills a box with the album's tracks, each with a star.
