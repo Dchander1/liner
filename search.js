@@ -40,15 +40,17 @@
   const isSingle = (r) => / - Single$/.test(r.collectionName);
   const albumsOnly = (list) => list.filter((r) => r.wrapperType === "collection");
   const inOrder = (a, b) => isSingle(a) - isSingle(b) || b.releaseDate.localeCompare(a.releaseDate);
-  // Apple lists some albums twice (clean and explicit, say). Same artist, title
-// and year means the same album, so only the first copy is kept.
+  // Apple lists some albums twice, explicit and clean, sometimes with different
+// covers. Same artist, title and year means the same album: keep the explicit one.
   const key = (a) => [a.artist, a.title, a.year].join("|").toLowerCase();
+  const explicit = (r) => r.collectionExplicitness === "explicit";
   const unique = (list) => {
-    const seen = new Set();
-    return list.filter((r) => {
+    const kept = new Map(); // keeps the order albums first appeared in
+    for (const r of list) {
       const k = key(toAlbum(r));
-      return !seen.has(k) && seen.add(k);
-    });
+      if (!kept.has(k) || (explicit(r) && !explicit(kept.get(k)))) kept.set(k, r);
+    }
+    return [...kept.values()];
   };
 
   const lookupAlbums = async (ids, extra = {}) =>
@@ -142,8 +144,19 @@
       return query.every((w) => have.includes(w));
     });
 
+    // Apple's album search often returns only the clean copy, so look for the
+    // explicit one in the artist's own list.
+    let albums = unique([...(await popular), ...matching.sort(inOrder), ...found]);
+    const cleaned = albums.filter((r) => r.collectionExplicitness === "cleaned");
+    if (cleaned.length) {
+      const others = [...new Set(cleaned.map((r) => r.artistId))].filter((id) => !ids.includes(id)).slice(0, 5);
+      const more = others.length ? await lookupAlbums(others).catch(() => []) : [];
+      const twins = new Map([...theirs, ...more].filter(explicit).map((r) => [key(toAlbum(r)), r]));
+      albums = albums.map((r) => twins.get(key(toAlbum(r))) || r);
+    }
+
     return {
-      albums: unique([...(await popular), ...matching.sort(inOrder), ...found]).map(toAlbum),
+      albums: albums.map(toAlbum),
       // One row per name: several artists can share one.
       artists: [...new Map(artists.map((a) => [words(a.artistName).join(" "), a]).reverse()).values()]
         .map((a) => ({ id: a.artistId, name: a.artistName, genre: a.primaryGenreName })),

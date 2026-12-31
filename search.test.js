@@ -46,3 +46,19 @@ test("counts two editions of an album as one", async () => {
   global.fetch = apple;
   assert.deepStrictEqual(list.map((a) => a.title), ["NITROUS", "OCTANE"]);
 });
+
+test("shows the explicit copy, even when search only returns the clean one", async () => {
+  const apple = global.fetch;
+  const copy = (id, collectionExplicitness) => ({ ...album(id, "Pablo", "Ye"), artistId: 91, collectionExplicitness });
+  global.fetch = async (url) => {
+    const u = new URL(url);
+    let results = [];
+    if (u.pathname === "/lookup") results = [copy(31, "explicit"), copy(32, "cleaned")];
+    else if (u.searchParams.get("entity") === "album") results = [copy(32, "cleaned")];
+    return { ok: true, json: async () => ({ results }) };
+  };
+  Search.sources.popular = async () => [];
+  const r = await Search.search("pablo");
+  global.fetch = apple;
+  assert.deepStrictEqual(r.albums.map((a) => a.id), [31]);
+});
