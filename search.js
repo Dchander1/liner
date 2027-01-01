@@ -62,7 +62,9 @@
     for (const term of new Set(tries.map((t) => t.join(" ")))) {
       const hits = await getJson("search", { term, entity: "musicArtist", limit: 5 });
       const named = hits.filter((h) => words(h.artistName).every((w) => query.includes(w)));
-      if (named.length) return named.slice(0, 3);
+      // "Frank Ocean" shouldn't also bring up an artist called "Frank".
+      const exact = named.filter((h) => words(h.artistName).join(" ") === query.join(" "));
+      if (named.length) return (exact.length ? exact : named).slice(0, 3);
     }
     return [];
   }
@@ -91,18 +93,21 @@
   // Drop "(Deluxe Edition)" and the like.
   const plain = (title) => words(String(title).replace(/[([].*$/, "")).join(" ");
 
-  // The three best-known albums whose title starts with the query. Returns [] if
-  // Deezer can't be reached, so search still works without it.
+  // The three best-known albums whose title starts with the query, or six by the
+  // artist when the query is their name. Returns [] if Deezer can't be reached, so search still works without it.
   const known = new Map();
   async function popularTitles(query) {
     const title = query.join(" ");
     if (title.length < 3) return [];
     if (!known.has(title)) {
       try {
-        const hits = (await sources.popular(title))
-          .filter((r) => r.record_type === "album" && `${plain(r.title)} `.startsWith(title))
+        const all = (await sources.popular(title))
+          .filter((r) => r.record_type === "album")
           .map((r) => ({ title: plain(r.title), artist: String(r.artist?.name) }));
-        known.set(title, [...new Map(hits.map((h) => [`${h.title}|${h.artist}`, h])).values()].slice(0, 3));
+        const theirs = all.filter((h) => words(h.artist).join(" ") === title);
+        const hits = theirs.length ? theirs : all.filter((h) => `${h.title} `.startsWith(title));
+        known.set(title, [...new Map(hits.map((h) => [`${h.title}|${h.artist}`, h])).values()]
+          .slice(0, theirs.length ? 6 : 3));
       } catch {
         return [];
       }
@@ -144,9 +149,13 @@
       return query.every((w) => have.includes(w));
     });
 
+    // Albums of their own go before ones they share with someone else.
+    const names = new Set(artists.map((a) => a.artistName));
+    matching.sort((a, b) => isSingle(a) - isSingle(b) || names.has(b.artistName) - names.has(a.artistName) || inOrder(a, b));
+
     // Apple's album search often returns only the clean copy, so look for the
     // explicit one in the artist's own list.
-    let albums = unique([...(await popular), ...matching.sort(inOrder), ...found]);
+    let albums = unique([...(await popular), ...matching, ...found]);
     const cleaned = albums.filter((r) => r.collectionExplicitness === "cleaned");
     if (cleaned.length) {
       const others = [...new Set(cleaned.map((r) => r.artistId))].filter((id) => !ids.includes(id)).slice(0, 5);

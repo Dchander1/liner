@@ -254,3 +254,15 @@ dialog.arriving::backdrop { animation: fade .45s ease both, whiten .7s ease both
 .sortable img { pointer-events: none; }
 .sorting .row:not(.held) { transition: transform .18s ease; }
 .sortable .row.held { position: relative; z-index: 2; background: var(--bg); border-radius: 12px; border-bottom-color: transparent; box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
+
+/* A very long single word wraps instead of pushing the page sideways. */
+.story .info { min-width: 0; }
+.headline, .quote { overflow-wrap: anywhere; }
+
+.datebox { position: relative; display: inline-flex; }
+.datebox > span { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--soft); font-weight: 400; pointer-events: none; }
+.datebox.blank > span { display: flex; }
+.datebox.blank input { color: transparent; }
+.datebox.blank input::-webkit-datetime-edit { color: transparent; }
+details .datebox { display: flex; margin-bottom: 12px; }
+details .datebox input { flex: 1; margin: 0; }

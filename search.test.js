@@ -94,3 +94,21 @@ test("adds up how long an album is", () => {
   assert.strictEqual(Search.runtime([song(180000), song(0)]), "2 songs");
   assert.strictEqual(Search.runtime([]), "");
 });
+
+test("an artist's name brings up their best-known albums first", async () => {
+  const apple = global.fetch;
+  const ye = { artistId: 505, artistName: "Mono" };
+  const own = (id, title, year, artistName = "Mono") => ({ ...album(id, title, artistName), artistId: 505, releaseDate: `${year}-01-01` });
+  const list = [own(1, "Newest", 2026), own(2, "Classic", 2011), own(3, "Shared", 2027, "Mono & Friend")];
+  global.fetch = async (url) => {
+    const u = new URL(url);
+    let results = [];
+    if (u.searchParams.get("entity") === "musicArtist") results = [ye];
+    else if (u.pathname === "/lookup") results = list;
+    return { ok: true, json: async () => ({ results }) };
+  };
+  Search.sources.popular = async () => [{ record_type: "album", title: "Classic (Deluxe)", artist: { name: "Mono" } }];
+  const r = await Search.search("mono");
+  global.fetch = apple;
+  assert.deepStrictEqual(r.albums.map((a) => a.id), [2, 1, 3]);
+});

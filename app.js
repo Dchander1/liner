@@ -681,7 +681,7 @@ function rate(album) {
       el("div", { className: "circles" }, ...circles)),
     versus,
     el("div", { className: "panel options" },
-      option("Add notes", notes), favorite, option("Add listen date", date)));
+      option("Add notes", notes), favorite, option("Add listen date", dateField(date))));
 }
 
 // The pay-off after ranking: the score counts up, then you see where it landed.
@@ -763,6 +763,16 @@ function trackStars(albumId, box, faves, changed, loaded) {
 }
 
 /* Album page */
+
+// iPhones draw an empty date field as a blank box, so it gets a label.
+function dateField(input) {
+  const hint = el("span", { textContent: "Add date" });
+  const box = el("span", { className: "datebox" }, input, hint);
+  const mark = () => box.classList.toggle("blank", !input.value);
+  input.addEventListener("change", mark);
+  mark();
+  return box;
+}
 
 // A note or favourite makes an album worth keeping, so save it for later if it isn't saved yet.
 function keep(a, changes) {
@@ -852,7 +862,7 @@ function albumPage(album, back = closeSheet) {
     }, { className: "quiet unrank" }),
     el("div", { className: "details" },
       noteRow,
-      mine && el("label", { className: "daterow" }, el("span", { textContent: "Date listened" }), date)),
+      mine && el("label", { className: "daterow" }, el("span", { textContent: "Date listened" }), dateField(date))),
     el("h4", { textContent: "Tracks" }),
     trackList,
     !mine && saved(a.id) && btn("Remove from Want to Listen",
@@ -959,6 +969,23 @@ function renderProfile() {
 function syncCard() {
   const info = Sync.info();
   const card = el("div", { className: "card sync" });
+  const input = el("input", { placeholder: "Paste your code", autocomplete: "off", autocapitalize: "off", ariaLabel: "Sync code" });
+  const use = btn("Get my list", async () => {
+    const code = Sync.clean(input.value);
+    try {
+      const data = await Sync.fetchList(code);
+      if (!data || !isState(data)) return alert("No list found for that code. Check that you pasted all of it.");
+      if (ranked().length + state.queue.length && !confirm("Replace the list on this device with the saved one?")) return;
+      Sync.adopt(code, data);
+      state = { ...empty(), ...data };
+      localStorage.setItem(KEY, JSON.stringify(state));
+      render();
+      Sync.now();
+    } catch {
+      alert("Couldn't reach the saved list. Check your connection and try again.");
+    }
+  });
+  const enter = (label) => el("details", {}, el("summary", { textContent: label }), el("div", { className: "logger" }, input, use));
   if (info) {
     const shown = Sync.pretty(info.code);
     const copy = btn("Copy code", async () => {
@@ -973,30 +1000,16 @@ function syncCard() {
       el("strong", { textContent: "Sync is on" }),
       el("span", { className: "sub", textContent: info.dirty ? "Waiting to save…" : "Your list is saved online." }),
       el("p", { className: "code", textContent: shown }),
-      note("Keep this code somewhere safe, like Notes. It brings your list back, so don't share it."),
-      copy);
+      note("Enter this code on your other devices to see the same list there. Keep it private."),
+      copy,
+      enter("Use a different code"));
     return card;
   }
-  const input = el("input", { placeholder: "Paste your code", autocomplete: "off", autocapitalize: "off", ariaLabel: "Sync code" });
-  const use = btn("Get my list", async () => {
-    const code = Sync.clean(input.value);
-    try {
-      const data = await Sync.fetchList(code);
-      if (!data || !isState(data)) return alert("No list found for that code. Check that you pasted all of it.");
-      if (ranked().length + state.queue.length && !confirm("Replace the list on this phone with the saved one?")) return;
-      Sync.adopt(code);
-      state = { ...empty(), ...data };
-      localStorage.setItem(KEY, JSON.stringify(state));
-      render();
-    } catch {
-      alert("Couldn't reach the saved list. Check your connection and try again.");
-    }
-  });
   card.append(
     el("strong", { textContent: "Sync" }),
-    el("span", { className: "sub", textContent: "Save your list online. No sign-in." }),
+    el("span", { className: "sub", textContent: "Keep the same list on all your devices. No sign-in." }),
     btn("Turn on sync", async () => { await Sync.turnOn(); render(); }, { className: "primary" }),
-    el("details", {}, el("summary", { textContent: "I already have a code" }), el("div", { className: "logger" }, input, use)));
+    enter("I already have a code"));
   return card;
 }
 
@@ -1020,6 +1033,18 @@ async function restore(event) {
 }
 
 document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => go(b.dataset.tab)));
-// Refresh the Profile card once a save finishes.
-Sync.start(() => state, () => { if (tab === "profile" && !sheet.open && !view.querySelector("input:focus")) render(); });
 render();
+const typing = () => !!view.querySelector("input:focus");
+sheet.addEventListener("close", () => Sync.now());
+Sync.start(() => state, {
+  // Don't redraw under an open album, a search being typed or a drag.
+  busy: () => sheet.open || typing() || !!view.querySelector(".dragging"),
+  // Changes made on another device.
+  apply: (list) => {
+    state = { ...empty(), ...list };
+    localStorage.setItem(KEY, JSON.stringify(state));
+    render();
+  },
+  // Refresh the Profile card once a save finishes.
+  changed: () => { if (tab === "profile" && !sheet.open && !typing()) render(); },
+});
