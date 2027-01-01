@@ -605,6 +605,13 @@ sheet.addEventListener("touchcancel", release);
 
 sheet.addEventListener("cancel", (e) => { e.preventDefault(); closeSheet(); });
 sheet.addEventListener("click", (e) => { if (e.target.closest(".back")) goingBack = true; }, true);
+// Tapping the greyed-out area around the ranking cards closes it. A press that
+// began on a card and slid off doesn't count.
+let pressedOutside = false;
+sheet.addEventListener("pointerdown", (e) => { pressedOutside = e.target === sheet; });
+sheet.addEventListener("click", (e) => {
+  if (pressedOutside && e.target === sheet && sheet.classList.contains("ranking")) closeSheet();
+});
 
 // The rating card, laid out like Beli's: pick a circle, then the head-to-heads
 // open underneath. Nothing is saved until the album has found its spot.
