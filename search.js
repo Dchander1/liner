@@ -37,6 +37,34 @@
     genre: r.primaryGenreName,
     art: r.artworkUrl100,
   });
+  // Albums Apple doesn't sell, added by hand. Their ids are negative so they can't
+  // clash with Apple's. Songs are [name, seconds], from MusicBrainz.
+  const extras = [{
+    album: {
+      id: -1,
+      artistId: 442122051,
+      title: "Endless",
+      artist: "Frank Ocean",
+      year: "2016",
+      released: "2016-08-19",
+      genre: "R&B/Soul",
+      art: "https://coverartarchive.org/release/52a23fb7-98da-497f-b19c-f70707732142/front-500",
+    },
+    songs: [
+      ["At Your Best (You Are Love)", 320], ["Alabama", 84], ["Mine", 32], ["Unity", 173],
+      ["A Certain Way", 11], ["Comme des Garçons", 58], ["Xenons", 31], ["Honeybaby", 9],
+      ["Wither", 153], ["Hublots", 108], ["In Here Somewhere", 104], ["Slide on Me", 186],
+      ["Sideways", 113], ["Florida", 75], ["Impietas + Deathwish", 115], ["Rushes", 205],
+      ["Rushes To", 132], ["Higgs", 218], ["Mitsubishi Sony", 170],
+    ],
+  }];
+  const extraAlbums = extras.map((e) => e.album);
+  // The hand-added albums that have every word of the query.
+  const extrasFor = (query) => extraAlbums.filter((a) => {
+    const have = words(`${a.artist} ${a.title}`);
+    return query.every((w) => have.includes(w));
+  });
+
   const isSingle = (r) => / - Single$/.test(r.collectionName);
   const albumsOnly = (list) => list.filter((r) => r.wrapperType === "collection");
   const inOrder = (a, b) => isSingle(a) - isSingle(b) || b.releaseDate.localeCompare(a.releaseDate);
@@ -164,15 +192,31 @@
       albums = albums.map((r) => twins.get(key(toAlbum(r))) || r);
     }
 
+    // A hand-added album leads when its title was asked for, and otherwise
+    // follows the best-known ones.
+    const list = albums.map(toAlbum);
+    for (const a of extrasFor(query)) {
+      const asked = words(a.title).every((w) => query.includes(w));
+      list.splice(asked ? 0 : (await popular).length, 0, a);
+    }
+
     return {
-      albums: albums.map(toAlbum),
+      albums: list,
       // One row per name: several artists can share one.
       artists: [...new Map(artists.map((a) => [words(a.artistName).join(" "), a]).reverse()).values()]
         .map((a) => ({ id: a.artistId, name: a.artistName, genre: a.primaryGenreName })),
     };
   }
 
-  const discography = async (artistId) => unique((await lookupAlbums([artistId])).sort(inOrder)).map(toAlbum);
+  async function discography(artistId) {
+    const list = unique((await lookupAlbums([artistId])).sort(inOrder)).map(toAlbum);
+    for (const a of extraAlbums.filter((x) => x.artistId === artistId)) {
+      // Newest first, ahead of the singles.
+      const at = list.findIndex((b) => / - Single$/.test(b.title) || b.released < a.released);
+      list.splice(at < 0 ? list.length : at, 0, a);
+    }
+    return list;
+  }
 
   // Full-length albums by several artists, taken in turn so no one artist fills the list.
   async function moreBy(artistIds) {
@@ -204,6 +248,8 @@
   // Some of Apple's copies of an album come with no songs, so borrow them from
   // another copy: explicit first.
   async function tracks(albumId) {
+    const extra = extras.find((e) => e.album.id === albumId);
+    if (extra) return extra.songs.map(([name, seconds]) => ({ name, ms: seconds * 1000 }));
     const names = await songs(albumId);
     if (names.length) return names;
     const [own] = albumsOnly(await getJson("lookup", { id: albumId }));
@@ -238,7 +284,7 @@
     return ms ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "";
   };
 
-  const api = { clock, runtime, isSoundscape, search, moreBy, discography, newReleases, details, tracks, words, sources, key };
+  const api = { extras: extraAlbums, clock, runtime, isSoundscape, search, moreBy, discography, newReleases, details, tracks, words, sources, key };
   if (typeof module !== "undefined") module.exports = api;
   else root.Search = api;
 })(this);

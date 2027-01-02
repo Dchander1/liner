@@ -112,3 +112,15 @@ test("an artist's name brings up their best-known albums first", async () => {
   global.fetch = apple;
   assert.deepStrictEqual(r.albums.map((a) => a.id), [2, 1, 3]);
 });
+
+test("finds Endless, which Apple doesn't sell, with its songs", async () => {
+  const apple = global.fetch;
+  global.fetch = async () => ({ ok: true, json: async () => ({ results: [] }) });
+  Search.sources.popular = async () => [];
+  const r = await Search.search("endless frank ocean");
+  assert.strictEqual(r.albums[0].title, "Endless");
+  assert.strictEqual((await Search.search("channel orange")).albums.length, 0);
+  assert.strictEqual((await Search.tracks(-1)).length, 19);
+  assert.deepStrictEqual((await Search.discography(442122051)).map((a) => a.id), [-1]);
+  global.fetch = apple;
+});

@@ -272,3 +272,5 @@ details .datebox input { flex: 1; margin: 0; }
 
 /* Artist headings in the Listened list, set like the other names. */
 h3.artist-name { margin: 22px 0 2px; font: 700 19px/1.2 var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink); }
+.tally { margin: 16px 0 0; font-size: 14px; color: var(--soft); }
+.tally b { margin-right: 4px; font: 700 34px/1 var(--serif); color: var(--brand); }

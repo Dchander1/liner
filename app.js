@@ -416,7 +416,8 @@ function renderHeard() {
   }
   const released = (a) => a.released || a.year || "";
   all.sort((a, b) => a.artist.localeCompare(b.artist) || released(b).localeCompare(released(a)) || a.title.localeCompare(b.title));
-  view.append(note(count(all.length, "album")));
+  view.append(el("p", { className: "tally" }, el("b", { textContent: all.length }),
+    ` ${all.length === 1 ? "album" : "albums"} listened`));
   all.forEach((a, i) => {
     if (a.artist !== all[i - 1]?.artist) view.append(el("h3", { className: "artist-name", textContent: a.artist }));
     view.append(row(a, {
@@ -1074,7 +1075,7 @@ document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => go(b.d
 render();
 const typing = () => !!view.querySelector("input:focus");
 sheet.addEventListener("close", () => Sync.now());
-Sync.start(() => state, {
+const synced = Sync.start(() => state, {
   // Don't redraw under an open album, a search being typed or a drag.
   busy: () => sheet.open || typing() || !!view.querySelector(".dragging"),
   // Changes made on another device.
@@ -1085,4 +1086,15 @@ Sync.start(() => state, {
   },
   // Refresh the Profile card once a save finishes.
   changed: () => { if (tab === "profile" && !sheet.open && !typing()) render(); },
+});
+
+// Added once, as asked: Endless, listened to, with no date. It waits for the first
+// sync, so removing it on one device isn't undone by another.
+Promise.resolve(synced).then(() => {
+  const [endless] = Search.extras;
+  if (state.addedEndless || !listened().length) return;
+  state.addedEndless = true;
+  if (saved(endless.id)) save();
+  else hear({ ...endless, heardOn: "" });
+  if (!sheet.open && !typing()) render();
 });
