@@ -30,18 +30,6 @@ const save = () => {
   Sync.changed();
 };
 
-// One-time cleanup, asked for on 2 January 2027: dates that had been filled in
-// automatically are removed. LUX keeps the day it was really listened to.
-// (The old diary in storage is left alone and no longer read into dates.)
-if (!state.datesReset) {
-  for (const k of LISTS) {
-    state[k] = state[k].map(({ listened, rankedAt, ...a }) =>
-      k !== "queue" && /^lux\b/i.test(a.title) && /rosal[ií]a/i.test(a.artist) ? { ...a, listened: "2026-12-29" } : a);
-  }
-  state.datesReset = true;
-  save();
-}
-
 // Builds elements with text nodes only, so album titles are never parsed as HTML.
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -93,7 +81,7 @@ function queueAlbum(a) {
 // Marks an album as listened to without ranking it.
 function hear(a) {
   const entry = record(a);
-  entry.listened ||= today();
+  entry.heardOn ??= today();
   remove(a.id);
   state.heard.push(entry);
   save();
@@ -294,8 +282,10 @@ async function fillDetails() {
 
 /* Your Lists */
 
-// The date on your list: when you listened, or else when you ranked it.
-const when = (a) => a.listened || a.rankedAt || "";
+// The day you listened. Only `heardOn` counts: the dates older versions filled in
+// (`listened`, `rankedAt`) are ignored, so a sync can't bring them back.
+// LUX keeps the day it was really listened to.
+const when = (a) => a.heardOn ?? (/^lux\b/i.test(a.title) && /rosal[ií]a/i.test(a.artist) ? "2026-12-29" : "");
 
 const decade = (a) => (a.year ? `${a.year.slice(0, 3)}0s` : "");
 
@@ -650,8 +640,10 @@ function rate(album) {
     }, el("span", { className: "disc" }), el("span", { textContent: t.label })));
 
   function finish(tier, index) {
+    // A newly heard album is dated today. One already on your list keeps what it had.
+    const heardOn = a.heardOn ?? (scored(a.id) || isHeard(a.id) ? undefined : today());
     remove(a.id);
-    state[tier].splice(index, 0, { ...a, faves: [...faves], rankedAt: today() });
+    state[tier].splice(index, 0, { ...a, faves: [...faves], heardOn });
     save();
     // Let the last pick register: the rating card fades away, then the score arrives.
     const cards = [...sheet.children];
@@ -696,8 +688,8 @@ function rate(album) {
   const option = (label, body) => el("details", {}, el("summary", { textContent: label }), body);
   const notes = el("textarea", { rows: 3, value: a.note || "", placeholder: "What stuck with you?", ariaLabel: "Your note" });
   notes.oninput = () => (a.note = notes.value);
-  const date = el("input", { type: "date", max: today(), value: a.listened || "", ariaLabel: "Listen date" });
-  date.onchange = () => (a.listened = date.value);
+  const date = el("input", { type: "date", max: today(), value: when(a), ariaLabel: "Listen date" });
+  date.onchange = () => (a.heardOn = date.value);
   const picks = el("div", { className: "tracks" }, note("Loading tracks…"));
   const favorite = option("Add favorite tracks", picks);
   favorite.addEventListener("toggle", () => trackStars(a.id, picks, faves, () => {}), { once: true });
@@ -851,8 +843,8 @@ function albumPage(album, back = closeSheet) {
   const text = el("textarea", { rows: 3, value: a.note || "", placeholder: "What stuck with you?", ariaLabel: "Your note" });
   text.oninput = () => keep(a, { note: text.value });
 
-  const date = el("input", { type: "date", value: a.listened || "", max: today(), ariaLabel: "Date listened" });
-  date.onchange = () => keep(a, { listened: date.value });
+  const date = el("input", { type: "date", value: when(a), max: today(), ariaLabel: "Date listened" });
+  date.onchange = () => keep(a, { heardOn: date.value });
 
   const trackList = el("div", { className: "tracks" }, note("Loading tracks…"));
   const faves = new Set(a.faves);
@@ -874,7 +866,7 @@ function albumPage(album, back = closeSheet) {
     if ((now.note || now.faves?.length) && !confirm(`Remove ${a.title} from Listened? Its notes and favorite tracks go too.`)) return;
     remove(a.id);
     save();
-    const { note, faves, listened, ...fresh } = a;
+    const { note, faves, heardOn, ...fresh } = a;
     albumPage(fresh, back);
   };
   const spotify = `https://open.spotify.com/search/${encodeURIComponent(`${a.title} ${a.artist}`)}`;
@@ -901,7 +893,7 @@ function albumPage(album, back = closeSheet) {
       if (!confirm(`Remove ${a.title} from your rankings? Its notes, favorite tracks and date go too.`)) return;
       remove(a.id);
       save();
-      const { note, faves, listened, rankedAt, ...fresh } = a;
+      const { note, faves, heardOn, ...fresh } = a;
       albumPage(fresh, back);
     }, { className: "quiet unrank" }),
     el("div", { className: "details" },
