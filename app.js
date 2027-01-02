@@ -1,12 +1,14 @@
 const KEY = "liner.v1";
-const LISTS = ["loved", "fine", "nope", "queue"];
-const empty = () => ({ loved: [], fine: [], nope: [], queue: [], diary: [] });
+const LISTS = ["loved", "fine", "nope", "queue", "heard"]; // heard: listened to, not ranked
+const empty = () => ({ loved: [], fine: [], nope: [], queue: [], heard: [], diary: [] });
 // Backups made before the diary existed have no `diary`, and are still valid.
-const isState = (d) => d && LISTS.every((k) => Array.isArray(d[k])) && (d.diary === undefined || Array.isArray(d.diary));
+// Lists added since the first version may be missing from older copies.
+const isState = (d) => d && ["loved", "fine", "nope", "queue"].every((k) => Array.isArray(d[k])) &&
+  ["heard", "diary"].every((k) => d[k] === undefined || Array.isArray(d[k]));
 
 let state = load();
 let tab = "home";
-let listTab = "ranked"; // ranked | want | recs
+let listTab = "ranked"; // ranked | heard | want | recs
 let sort = "score";
 let query = "";
 let found = { albums: [], artists: [] };
@@ -60,6 +62,9 @@ const ranked = () =>
     .flatMap((tier) => state[tier].map((a, i) => ({ ...a, tier, score: Rank.score(tier, i, state[tier].length) })));
 const saved = (id) => LISTS.flatMap((k) => state[k]).find((a) => a.id === id);
 const scored = (id) => ranked().find((a) => a.id === id);
+const isHeard = (id) => state.heard.some((a) => a.id === id);
+// Everything you've listened to, ranked or not.
+const listened = () => [...ranked(), ...state.heard];
 
 // The stored form of an album: catalog details plus your own note and favourites.
 function record(a) {
@@ -78,6 +83,15 @@ function update(id, changes) {
 
 function queueAlbum(a) {
   if (!saved(a.id)) state.queue.push(record(a));
+  save();
+}
+
+// Marks an album as listened to without ranking it.
+function hear(a) {
+  const entry = record(a);
+  entry.listened ||= today();
+  remove(a.id);
+  state.heard.push(entry);
   save();
 }
 
@@ -120,7 +134,7 @@ function searchActions(a, redraw) {
   const queued = state.queue.some((q) => q.id === a.id);
   return el("div", { className: "actions" },
     iconBtn("plus", `Rank ${a.title}`, () => rate(a)),
-    iconBtn("bookmark", queued ? `Remove ${a.title} from Want to Listen` : `Want to listen to ${a.title}`,
+    isHeard(a.id) ? el("span", { className: "heard-mark", title: "Listened" }, icon("check")) : iconBtn("bookmark", queued ? `Remove ${a.title} from Want to Listen` : `Want to listen to ${a.title}`,
       () => { if (queued) { remove(a.id); save(); } else queueAlbum(a); redraw(); }, queued));
 }
 
@@ -253,16 +267,16 @@ async function drawYours(box) {
 
 // What you've ranked and listened to lately, shown on your profile.
 function activity() {
-  const events = ranked().sort((a, b) => when(b).localeCompare(when(a))).slice(0, 8);
+  const events = listened().sort((a, b) => when(b).localeCompare(when(a))).slice(0, 8);
 
   return events.length > 0 && el("div", {}, heading("Recent activity"), ...events.map((a) =>
     el("article", {},
       tappable("story", () => albumPage(a),
         cover(a, 200),
         el("span", { className: "info" },
-          el("span", { className: "headline" }, "You ranked ", el("strong", { textContent: a.title })),
+          el("span", { className: "headline" }, a.tier ? "You ranked " : "You listened to ", el("strong", { textContent: a.title })),
           el("span", { className: "sub", textContent: [a.artist, when(a) && niceDate(when(a))].filter(Boolean).join(" · ") })),
-        badge(a)),
+        a.tier && badge(a)),
       a.note && el("p", { className: "quote" }, el("strong", { textContent: "Notes: " }), a.note),
       a.faves?.length > 0 &&
         el("p", { className: "quote" }, el("strong", { textContent: "Favorite tracks: " }), a.faves.join(", ")))));
@@ -292,9 +306,9 @@ function picker(label, value, values, onpick) {
 function renderLists() {
   view.append(
     el("h2", { textContent: "Your Lists" }),
-    el("div", { className: "subtabs" }, ...[["ranked", "Listened"], ["want", "Want to Listen"], ["recs", "Recs"]].map(([key, label]) =>
+    el("div", { className: "subtabs" }, ...[["ranked", "Ranked"], ["heard", "Listened"], ["want", "Want to Listen"], ["recs", "Recs"]].map(([key, label]) =>
       btn(label, () => { listTab = key; render(); }, { ariaPressed: String(listTab === key) }))));
-  ({ ranked: renderRanked, want: renderWant, recs: renderRecs })[listTab]();
+  ({ ranked: renderRanked, heard: renderHeard, want: renderWant, recs: renderRecs })[listTab]();
 }
 
 function renderRanked() {
@@ -397,6 +411,19 @@ function draggable(rows, drop) {
     // Letting go after a hold shouldn't also open the album.
     node.addEventListener("click", (event) => { if (moved) { event.stopPropagation(); event.preventDefault(); } }, true);
   });
+}
+
+// Newest first. The ones without a score can be ranked from here.
+function renderHeard() {
+  const all = listened().sort((a, b) => when(b).localeCompare(when(a)));
+  if (!all.length) {
+    view.append(emptyState("Nothing here yet", "Tap Listened on any album you've heard."));
+    return;
+  }
+  view.append(note(count(all.length, "album")), ...all.map((a) => row(a, {
+    sub: [a.artist, when(a) && niceDate(when(a))].filter(Boolean).join(" · "),
+    extra: a.tier ? badge(a) : iconBtn("plus", `Rank ${a.title}`, () => rate(a)),
+  })));
 }
 
 function renderWant() {
@@ -841,6 +868,19 @@ function albumPage(album, back = closeSheet) {
 
   const place = ranked().findIndex((x) => x.id === a.id) + 1;
   const queued = state.queue.some((q) => q.id === a.id);
+  const heard = isHeard(a.id);
+  const toggleHeard = () => {
+    if (!heard) {
+      hear(a);
+      return albumPage(a, back);
+    }
+    const now = record(a);
+    if ((now.note || now.faves?.length) && !confirm(`Remove ${a.title} from Listened? Its notes and favorite tracks go too.`)) return;
+    remove(a.id);
+    save();
+    const { note, faves, listened, ...fresh } = a;
+    albumPage(fresh, back);
+  };
   const spotify = `https://open.spotify.com/search/${encodeURIComponent(`${a.title} ${a.artist}`)}`;
   const noteRow = el("details", { open: Boolean(a.note) }, el("summary", { textContent: "Notes" }), text);
   openSheet("page",
@@ -852,7 +892,8 @@ function albumPage(album, back = closeSheet) {
       meta),
     el("div", { className: "pills" },
       btn(mine ? "Re-rank" : "Rank", () => rate(a), { className: "primary" }),
-      !mine && btn(queued ? "✓ Saved" : "Want to Listen", () => {
+      !mine && btn(heard ? "✓ Listened" : "Listened", toggleHeard, { ariaPressed: String(heard) }),
+      !mine && !heard && btn(queued ? "✓ Saved" : "Want to Listen", () => {
         state.queue.some((q) => q.id === a.id) ? remove(a.id) : queueAlbum(a);
         save();
         albumPage(a, back);
@@ -869,10 +910,10 @@ function albumPage(album, back = closeSheet) {
     }, { className: "quiet unrank" }),
     el("div", { className: "details" },
       noteRow,
-      mine && el("label", { className: "daterow" }, el("span", { textContent: "Date listened" }), dateField(date))),
+      (mine || heard) && el("label", { className: "daterow" }, el("span", { textContent: "Date listened" }), dateField(date))),
     el("h4", { textContent: "Tracks" }),
     trackList,
-    !mine && saved(a.id) && btn("Remove from Want to Listen",
+    queued && btn("Remove from Want to Listen",
       () => { remove(a.id); save(); closeSheet(); }, { className: "quiet remove" }));
 }
 // Redraw the page behind the sheet only if something changed, so it stays put.
@@ -921,7 +962,7 @@ function avatar() {
 }
 
 function goalCard(year) {
-  const done = ranked().filter((a) => when(a).startsWith(year)).length;
+  const done = listened().filter((a) => when(a).startsWith(year)).length;
   const goal = state.goal || 0;
   const input = el("input", { type: "number", min: 1, max: 1000, value: goal || "", placeholder: "50", ariaLabel: "Albums to hear this year" });
   const bar = el("i");
@@ -936,6 +977,7 @@ function goalCard(year) {
 
 function renderProfile() {
   const list = ranked();
+  const all = listened();
   const year = today().slice(0, 4);
   const stat = (value, label) => el("div", {}, el("b", { textContent: value }), el("span", { textContent: label }));
   const average = list.length ? (list.reduce((sum, a) => sum + a.score, 0) / list.length).toFixed(1) : "–";
@@ -954,18 +996,19 @@ function renderProfile() {
     el("h2", { textContent: "Profile" }),
     avatar(),
     el("div", { className: "stats" },
-      stat(list.length, "ranked"), stat(average, "avg score")),
-    link("check", "Listened", list.length, () => go("lists", "ranked")),
+      stat(all.length, "listened"), stat(list.length, "ranked"), stat(average, "avg score")),
+    link("plus", "Ranked", list.length, () => go("lists", "ranked")),
+    link("check", "Listened", all.length, () => go("lists", "heard")),
     link("bookmark", "Want to Listen", state.queue.length, () => go("lists", "want")),
     el("div", { className: "card streak" },
-      el("strong", { textContent: count(Rank.weekStreak(ranked().map(when).filter(Boolean), today()), "week") }),
+      el("strong", { textContent: count(Rank.weekStreak(all.map(when).filter(Boolean), today()), "week") }),
       el("span", { className: "sub", textContent: "Current listening streak" })),
     goalCard(year),
     activity(),
-    list.length > 0 && el("h2", { className: "section", textContent: "Taste profile" }),
-    chart("Top artists", mostCommon(list.map((a) => a.artist))),
-    chart("Top genres", mostCommon(list.map((a) => a.genre))),
-    chart("Decades", mostCommon(list.map(decade))),
+    all.length > 0 && el("h2", { className: "section", textContent: "Taste profile" }),
+    chart("Top artists", mostCommon(all.map((a) => a.artist))),
+    chart("Top genres", mostCommon(all.map((a) => a.genre))),
+    chart("Decades", mostCommon(all.map(decade))),
     syncCard(),
     el("div", { className: "tools" },
       btn("Back up", backup, { className: "quiet" }), btn("Restore", () => file.click(), { className: "quiet" }), file),

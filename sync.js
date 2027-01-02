@@ -62,7 +62,14 @@
     }
     // The old diary is no longer edited, so keeping every entry is enough.
     out.diary = [...new Map([...(theirs.diary || []), ...(mine.diary || [])].map((d) => [text(d), d])).values()];
-    return Object.assign(out, mergeLists(["loved", "fine", "nope"], base, mine, theirs), mergeLists(["queue"], base, mine, theirs));
+    for (const names of [["loved", "fine", "nope"], ["queue"], ["heard"]]) Object.assign(out, mergeLists(names, base, mine, theirs));
+    // Ranking beats marking as listened, which beats saving for later.
+    const taken = new Set();
+    for (const name of ["loved", "fine", "nope", "heard", "queue"]) {
+      out[name] = out[name].filter((a) => !taken.has(a.id));
+      out[name].forEach((a) => taken.add(a.id));
+    }
+    return out;
   }
 
   let source = () => null; // gives the current list

@@ -81,3 +81,11 @@ test("a device picks up what another saved, and waits while an album is open", a
   await Sync.now();
   assert.deepStrictEqual(ids(mine.loved), [1, 2]);
 });
+
+test("listened albums carry over, and ranking one wins over marking it", () => {
+  const base = list({ queue: [album(1)] });
+  const phone = list({ loved: [album(1)], heard: [album(2)] });
+  const computer = list({ heard: [album(1), album(3)] });
+  const merged = Sync.merge(base, phone, computer);
+  assert.deepStrictEqual([ids(merged.loved), ids(merged.heard).sort(), ids(merged.queue)], [[1], [2, 3], []]);
+});
