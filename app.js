@@ -283,9 +283,9 @@ function activity() {
 
 // Albums saved before genres and artist ids were stored get them added.
 async function fillDetails() {
-  const missing = LISTS.flatMap((k) => state[k]).filter((a) => !a.artistId).map((a) => a.id);
+  const missing = LISTS.flatMap((k) => state[k]).filter((a) => !a.artistId || a.released === undefined).map((a) => a.id);
   if (!missing.length) return;
-  for (const d of await Search.details(missing)) update(d.id, { artistId: d.artistId, genre: d.genre });
+  for (const d of await Search.details(missing)) update(d.id, { artistId: d.artistId, genre: d.genre, released: d.released });
 }
 
 /* Your Lists */
@@ -412,17 +412,28 @@ function draggable(rows, drop) {
   });
 }
 
-// Newest first. The ones without a score can be ranked from here.
+// Grouped by artist, each one's newest release on top. The ones without a score
+// can be ranked from here.
 function renderHeard() {
-  const all = listened().sort((a, b) => when(b).localeCompare(when(a)));
+  const all = listened();
   if (!all.length) {
     view.append(emptyState("Nothing here yet", "Tap Listened on any album you've heard."));
     return;
   }
-  view.append(note(count(all.length, "album")), ...all.map((a) => row(a, {
-    sub: [a.artist, when(a) && niceDate(when(a))].filter(Boolean).join(" · "),
-    extra: a.tier ? badge(a) : iconBtn("plus", `Rank ${a.title}`, () => rate(a)),
-  })));
+  const released = (a) => a.released || a.year || "";
+  all.sort((a, b) => a.artist.localeCompare(b.artist) || released(b).localeCompare(released(a)) || a.title.localeCompare(b.title));
+  view.append(note(count(all.length, "album")));
+  all.forEach((a, i) => {
+    if (a.artist !== all[i - 1]?.artist) view.append(heading(a.artist));
+    view.append(row(a, {
+      sub: [a.year, when(a) && `Heard ${niceDate(when(a))}`].filter(Boolean).join(" · "),
+      extra: a.tier ? badge(a) : iconBtn("plus", `Rank ${a.title}`, () => rate(a)),
+    }));
+  });
+  // Albums saved by an earlier version have only a year until their dates arrive.
+  if (all.some((a) => a.released === undefined)) {
+    fillDetails().then(() => { if (tab === "lists" && listTab === "heard" && !sheet.open) render(); }).catch(() => {});
+  }
 }
 
 function renderWant() {
