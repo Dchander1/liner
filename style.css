@@ -269,3 +269,6 @@ details .datebox input { flex: 1; margin: 0; }
 
 .heard-mark { display: grid; place-items: center; width: 38px; color: var(--brand); }
 .heard-mark svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+
+/* Artist headings in the Listened list, set like the other names. */
+h3.artist-name { margin: 22px 0 2px; font: 700 19px/1.2 var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink); }

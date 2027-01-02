@@ -17,14 +17,6 @@ let filter = { genre: "", decade: "" };
 const view = document.getElementById("view");
 const sheet = document.getElementById("sheet");
 
-// Earlier versions kept a separate diary. Move each album's latest date onto the album.
-// The old entries stay in storage, so nothing is lost.
-for (const d of state.diary) {
-  for (const k of LISTS) {
-    for (const a of state[k]) if (a.id === d.albumId && !(a.listened >= d.date)) a.listened = d.date;
-  }
-}
-
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
@@ -37,6 +29,18 @@ const save = () => {
   localStorage.setItem(KEY, JSON.stringify(state));
   Sync.changed();
 };
+
+// One-time cleanup, asked for on 2 January 2027: dates that had been filled in
+// automatically are removed. LUX keeps the day it was really listened to.
+// (The old diary in storage is left alone and no longer read into dates.)
+if (!state.datesReset) {
+  for (const k of LISTS) {
+    state[k] = state[k].map(({ listened, rankedAt, ...a }) =>
+      k !== "queue" && /^lux\b/i.test(a.title) && /rosal[ií]a/i.test(a.artist) ? { ...a, listened: "2026-12-29" } : a);
+  }
+  state.datesReset = true;
+  save();
+}
 
 // Builds elements with text nodes only, so album titles are never parsed as HTML.
 function el(tag, props = {}, ...children) {
@@ -424,7 +428,7 @@ function renderHeard() {
   all.sort((a, b) => a.artist.localeCompare(b.artist) || released(b).localeCompare(released(a)) || a.title.localeCompare(b.title));
   view.append(note(count(all.length, "album")));
   all.forEach((a, i) => {
-    if (a.artist !== all[i - 1]?.artist) view.append(heading(a.artist));
+    if (a.artist !== all[i - 1]?.artist) view.append(el("h3", { className: "artist-name", textContent: a.artist }));
     view.append(row(a, {
       sub: [a.year, when(a) && `Heard ${niceDate(when(a))}`].filter(Boolean).join(" · "),
       extra: a.tier ? badge(a) : iconBtn("plus", `Rank ${a.title}`, () => rate(a)),
