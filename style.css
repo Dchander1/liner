@@ -63,7 +63,7 @@ button.more { min-height: 30px; padding: 0; border: 0; color: var(--brand); font
 .shelf .sub { font-size: 12px; font-weight: 400; }
 
 /* Your Lists */
-.subtabs { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; margin: 0 calc(var(--gap) * -1) 4px; padding: 0 var(--gap); border-bottom: 1px solid var(--line); }
+.subtabs { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 calc(var(--gap) * -1) 4px; padding: 0 var(--gap); border-bottom: 1px solid var(--line); }
 .subtabs button { min-height: 36px; padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--soft); }
 .subtabs button[aria-pressed=true] { border-bottom-color: var(--ink); color: var(--ink); }
 select.chip { flex: 1; min-width: 0; min-height: 30px; margin: 0; padding: 0 24px 0 12px; border: 1px solid #d9d9d9; border-radius: 999px; appearance: none; -webkit-appearance: none; font-size: 13px; font-weight: 600; text-overflow: ellipsis;

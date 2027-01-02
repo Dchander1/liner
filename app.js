@@ -8,7 +8,7 @@ const isState = (d) => d && ["loved", "fine", "nope", "queue"].every((k) => Arra
 
 let state = load();
 let tab = "home";
-let listTab = "ranked"; // ranked | heard | want | recs
+let listTab = "ranked"; // ranked | heard | want
 let sort = "score";
 let query = "";
 let found = { albums: [], artists: [] };
@@ -214,8 +214,7 @@ function renderHome() {
     tappable("searchbar", () => { go("search"); view.querySelector("input").focus(); },
       el("span", { textContent: "Search an album or artist" })),
     el("div", { className: "chips" },
-      chip("Want to Listen", () => go("lists", "want")),
-      chip("Recs", () => go("lists", "recs"))));
+      chip("Want to Listen", () => go("lists", "want"))));
   const yours = el("div", {}, ...lastYours); // shown while it checks again
   const chartsBox = el("div", {}, ...(lastCharts || [note("Loading the charts…")]));
   view.append(yours, chartsBox);
@@ -306,9 +305,9 @@ function picker(label, value, values, onpick) {
 function renderLists() {
   view.append(
     el("h2", { textContent: "Your Lists" }),
-    el("div", { className: "subtabs" }, ...[["ranked", "Ranked"], ["heard", "Listened"], ["want", "Want to Listen"], ["recs", "Recs"]].map(([key, label]) =>
+    el("div", { className: "subtabs" }, ...[["ranked", "Ranked"], ["heard", "Listened"], ["want", "Want to Listen"]].map(([key, label]) =>
       btn(label, () => { listTab = key; render(); }, { ariaPressed: String(listTab === key) }))));
-  ({ ranked: renderRanked, heard: renderHeard, want: renderWant, recs: renderRecs })[listTab]();
+  ({ ranked: renderRanked, heard: renderHeard, want: renderWant })[listTab]();
 }
 
 function renderRanked() {
@@ -429,24 +428,6 @@ function renderHeard() {
 function renderWant() {
   if (!state.queue.length) view.append(emptyState("Nothing saved", "Tap the bookmark on any album and it waits for you here."));
   view.append(...state.queue.map((a) => row(a, { extra: searchActions(a, render) })));
-}
-
-// Recs: albums you haven't touched, by the artists you score highest.
-async function renderRecs() {
-  const box = el("div", {}, note("Finding albums…"));
-  view.append(box);
-  try {
-    await fillDetails();
-    const favorites = [...new Set(ranked().filter((a) => a.tier === "loved").map((a) => a.artistId).filter(Boolean))].slice(0, 5);
-    if (!favorites.length) return box.replaceChildren(note("Rank an album you liked to get recs."));
-    const recs = (await Search.moreBy(favorites)).filter((a) => !saved(a.id)).slice(0, 25);
-    const draw = () => box.replaceChildren(
-      note("More from the artists you like most."),
-      ...recs.filter((a) => !scored(a.id)).map((a) => row(a, { extra: searchActions(a, draw) })));
-    draw();
-  } catch {
-    box.replaceChildren(note("Couldn't load recs. Wait a minute, then try again."));
-  }
 }
 
 /* Search */
